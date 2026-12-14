@@ -1,250 +1,210 @@
-import React, { useState } from 'react';
-import BrandLogo from '@/components/BrandLogo';
-import { Link } from 'react-router-dom';
-import { createPageUrl } from './utils';
-import { useAuth } from '@/lib/AuthContext';
-import {
-  LayoutDashboard, BookOpen, BarChart2, ShieldCheck, FileText,
-  CheckSquare, Brain, Activity, User, TrendingUp, Monitor,
-  Menu, X, ChevronDown, ChevronUp, MessageCircle, Telescope, Cpu, GraduationCap, LineChart,
-  LogOut
-} from 'lucide-react';
-import SidebarSearch from './components/sidebar/SidebarSearch';
-import TraderStatusWidget from './components/sidebar/TraderStatusWidget';
-import MarketPulse from './components/sidebar/MarketPulse';
-import QuickActions from './components/sidebar/QuickActions';
-import GlobalDevBanner from './components/GlobalDevBanner';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
+import { PanelLeftClose, PanelLeftOpen, Menu, Bell, X, Clock, Sparkles, Heart, UserPlus, MessageCircle, Settings } from 'lucide-react';
+import { NAV } from './nav';
+import { cn, timeAgo } from './lib/utils';
+import { useAuth } from './lib/AuthContext';
+import { useEntityList, useEntityMutations } from './lib/hooks';
+import NSETickerStrip from './components/nse/NSETickerStrip';
+import CommandPalette from './components/CommandPalette';
+import { SidebarSearch, TraderStatusWidget, MarketPulse, QuickActions } from './components/sidebar/SidebarWidgets';
+import { Avatar } from './components/ui';
+import { marketStatus, EAT_TIME } from './components/nse/nseData';
+import { USER_BY_EMAIL } from './api/communityUsers';
 
-const NAV_GROUPS = [
-  {
-    id: 'operate',
-    label: 'Operate',
-    items: [
-      { name: 'Command Center', icon: LayoutDashboard, path: 'Home' },
-      { name: 'Terminal', icon: Monitor, path: 'Terminal' },
-      { name: 'Markets Insight', icon: LineChart, path: 'MarketsInsight' },
-    ]
-  },
-  {
-    id: 'review',
-    label: 'Review',
-    items: [
-      { name: 'Journal', icon: BookOpen, path: 'Journal' },
-      { name: 'Analytics', icon: BarChart2, path: 'Analytics' },
-      { name: 'Compliance', icon: ShieldCheck, path: 'Compliance' },
-      { name: 'Psychology', icon: Brain, path: 'Psychology' },
-    ]
-  },
-  {
-    id: 'improve',
-    label: 'Improve',
-    items: [
-      { name: 'Coach AI', icon: MessageCircle, path: 'Coach' },
-      { name: 'Trading OS', icon: Activity, path: 'TradingOS' },
-      { name: 'Trading University', icon: GraduationCap, path: 'TradingUniversity' },
-      { name: 'Knowledge Base', icon: FileText, path: 'KnowledgeBase' },
-      { name: 'Community', icon: Telescope, path: 'Community' },
-      { name: 'Checklist', icon: CheckSquare, path: 'Checklist' },
-    ]
-  },
-];
-
-// Contextual badges shown on nav items
-const BADGES = {
-  Journal: { label: 'Log trade', color: 'bg-emerald-500/20 text-emerald-400' },
-  Analytics: { label: 'Report', color: 'bg-blue-500/20 text-blue-400' },
-  Compliance: { label: 'Check', color: 'bg-amber-500/20 text-amber-400' },
-  Coach: { label: 'AI ready', color: 'bg-purple-500/20 text-purple-400' },
-};
-
-function NavGroup({ group, currentPageName, onNavigate, isAdmin }) {
-  const [collapsed, setCollapsed] = useState(false);
-
+function Logo({ collapsed }) {
   return (
-    <div className="mb-1 mt-3">
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="w-full flex items-center justify-between px-3 py-1.5 group"
-      >
-        <span className="text-[10px] text-[#808080] uppercase tracking-[0.15em] font-semibold group-hover:text-white transition-colors">
-          {group.label}
-        </span>
-        {collapsed
-          ? <ChevronDown className="w-2.5 h-2.5 text-[#808080] group-hover:text-white" />
-          : <ChevronUp className="w-2.5 h-2.5 text-[#808080] group-hover:text-white" />}
-      </button>
-
+    <Link to="/" className="flex items-center gap-2.5">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-fg">
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></svg>
+      </span>
       {!collapsed && (
-        <div className="space-y-0.5 px-0 mt-1">
-          {group.items.map(item => {
-            const Icon = item.icon;
-            const isActive = currentPageName === item.path;
-            const badge = BADGES[item.name];
-
-            return (
-              <Link
-                key={item.name}
-                to={createPageUrl(item.path)}
-                onClick={onNavigate}
-                className={`group flex items-center gap-2.5 px-4 py-2 transition-all relative ${
-                  isActive
-                    ? 'bg-white/[0.03] text-white border-l-2 border-white'
-                    : 'text-[#808080] hover:bg-white/[0.01] hover:text-white border-l-2 border-transparent'
-                }`}
-              >
-                <Icon size={14} className={isActive ? 'text-white' : 'text-[#808080] group-hover:text-[#b3b3b3]'} />
-                <span className="text-[11px] font-medium flex-1">{item.name}</span>
-                {badge && !isActive && (
-                  <span className={`text-[8px] px-1.5 py-0.5 rounded-sm font-mono ${badge.color}`}>
-                    {badge.label}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-          {isAdmin && group.id === 'operate' && (
-            <>
-              <Link
-                to={createPageUrl('Moderation')}
-                onClick={onNavigate}
-                className={`group flex items-center gap-2.5 px-4 py-2 transition-all relative border-l-2 border-transparent ${
-                  currentPageName === 'Moderation'
-                    ? 'bg-white/[0.03] text-white border-white'
-                    : 'text-[#808080] hover:bg-white/[0.01] hover:text-white'
-                }`}
-              >
-                <ShieldCheck size={14} className="text-[#808080] group-hover:text-[#b3b3b3]" />
-                <span className="text-[11px] font-medium">Moderation</span>
-                <span className="text-[8px] px-1.5 py-0.5 rounded-sm font-mono bg-[#7f1d1d]/20 text-[#7f1d1d]">Admin</span>
-              </Link>
-              <Link
-                to={createPageUrl('StrategyEngine')}
-                onClick={onNavigate}
-                className={`group flex items-center gap-2.5 px-4 py-2 transition-all relative border-l-2 border-transparent ${
-                  currentPageName === 'StrategyEngine'
-                    ? 'bg-white/[0.03] text-white border-white'
-                    : 'text-[#808080] hover:bg-white/[0.01] hover:text-white'
-                }`}
-              >
-                <Cpu size={14} className="text-[#808080] group-hover:text-[#b3b3b3]" />
-                <span className="text-[11px] font-medium">Strategy Engine</span>
-                <span className="text-[8px] px-1.5 py-0.5 rounded-sm font-mono bg-[#7f1d1d]/20 text-[#7f1d1d]">Admin</span>
-              </Link>
-            </>
-          )}
+        <div className="leading-none">
+          <p className="text-[15px] font-semibold tracking-tight text-slate-100">Traide</p>
+          <p className="mt-0.5 text-xs text-slate-500">Markets · Kenya</p>
         </div>
+      )}
+    </Link>
+  );
+}
+
+function SidebarNav({ collapsed, onNavigate }) {
+  const { isAdmin } = useAuth();
+  return (
+    <nav className="space-y-4">
+      {NAV.filter((g) => !g.admin || isAdmin).map((g) => (
+        <div key={g.group}>
+          {!collapsed ? <p className="mb-1 px-3 text-xs font-medium text-slate-500">{g.group}</p> : <div className="divider mx-auto mb-2 w-6" />}
+          <div className="space-y-0.5">
+            {g.items.map((it) => (
+              <NavLink key={it.path} to={it.path} end={it.path === '/'} onClick={onNavigate} title={collapsed ? it.label : undefined}
+                className={({ isActive }) => cn(
+                  'group relative flex items-center gap-3 rounded-full px-3 py-2 text-[13px] transition-colors',
+                  collapsed && 'justify-center px-0',
+                  isActive ? 'bg-slate-800 font-semibold text-slate-100' : 'text-slate-300 hover:bg-slate-800/60 hover:text-slate-100'
+                )}>
+                {({ isActive }) => (
+                  <>
+                                        <it.icon className={cn('h-4 w-4 shrink-0 transition', isActive ? 'text-slate-100' : 'text-slate-400')} />
+                    {!collapsed && <span className="flex-1 truncate">{it.label}</span>}
+                    {!collapsed && it.badge && (
+                      <span className={cn('rounded px-1.5 py-px text-xxs font-medium', 'bg-slate-900 text-slate-500 border border-slate-800')}>{it.badge}</span>
+                    )}
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function Notifications() {
+  const [open, setOpen] = useState(false);
+  const { data: items = [] } = useEntityList('SocialNotification');
+  const { update } = useEntityMutations('SocialNotification');
+  const unread = items.filter((n) => !n.read).length;
+  const icons = { like: Heart, follow: UserPlus, comment: MessageCircle, ai_insight: Sparkles };
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen((o) => !o)} className="relative grid h-9 w-9 place-items-center rounded-full text-slate-300 transition-colors hover:bg-slate-800" aria-label="Notifications">
+        <Bell className="h-4 w-4" />
+        {unread > 0 && <span className="num absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-xxs font-bold text-white ring-2 ring-ink">{unread}</span>}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="card absolute right-0 z-50 mt-2 w-80 animate-fadeUp overflow-hidden bg-surface shadow-pop">
+            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
+              <p className="text-[13px] font-semibold text-slate-50">Notifications</p>
+              {unread > 0 && <button onClick={() => items.filter((n) => !n.read).forEach((n) => update.mutate({ id: n.id, data: { read: true } }))} className="text-2xs font-medium text-blue-400 hover:text-blue-300">Mark all read</button>}
+            </div>
+            <div className="max-h-80 overflow-y-auto">
+              {items.map((n) => {
+                const Icon = icons[n.type] || Bell;
+                const actor = USER_BY_EMAIL[n.actor_email];
+                return (
+                  <div key={n.id} className={cn('flex gap-3 border-b border-slate-800/60 px-4 py-3', !n.read && 'bg-slate-900')}>
+                    <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full', n.type === 'ai_insight' ? 'bg-purple-500/15 text-purple-300' : n.type === 'like' ? 'bg-rose-500/15 text-rose-300' : 'bg-blue-500/15 text-blue-300')}><Icon className="h-3.5 w-3.5" /></span>
+                    <div className="min-w-0 flex-1 text-xs">
+                      <p className="text-slate-300"><span className="font-semibold text-slate-50">{actor?.full_name ?? (n.type === 'ai_insight' ? 'Coach AI' : 'Someone')}</span> {n.content}</p>
+                      <p className="mt-0.5 text-2xs text-slate-500">{timeAgo(n.created_date)} ago</p>
+                    </div>
+                    {!n.read && <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-blue-400" />}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-export default function Layout({ children, currentPageName }) {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const { user: currentUser, signOut } = useAuth();
+function MarketClock() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
+  const ms = marketStatus(now);
+  const tone = ms.state === 'open' ? 'text-emerald-400' : ms.state === 'pre' ? 'text-amber-400' : 'text-slate-500';
+  return (
+    <div className="hidden items-center gap-3 rounded-full border border-slate-800 bg-surface px-3 py-1.5 md:flex">
+      <span className={cn('flex items-center gap-1.5 text-xs font-medium', tone)}>
+        <span className={cn('h-1.5 w-1.5 rounded-full bg-current', false)} />
+        NSE · {ms.label}
+      </span>
+      <span className="hidden text-2xs text-slate-500 lg:inline">{ms.countdown}</span>
+      <span className="h-3 w-px bg-slate-800" />
+      <span className="num flex items-center gap-1 text-xs text-slate-300"><Clock className="h-3 w-3 text-slate-500" />{EAT_TIME(now)} <span className="text-2xs text-slate-500">EAT</span></span>
+    </div>
+  );
+}
 
-  const closeSidebar = () => setIsSidebarOpen(false);
+export default function Layout() {
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('traide:ui:collapsed') === '1'; } catch { return false; } });
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const { user } = useAuth();
+  const loc = useLocation();
+
+  useEffect(() => { try { localStorage.setItem('traide:ui:collapsed', collapsed ? '1' : '0'); } catch { /* ignore */ } }, [collapsed]);
+  useEffect(() => { setMobileOpen(false); window.scrollTo({ top: 0 }); }, [loc.pathname]);
+  useEffect(() => {
+    const h = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen((o) => !o); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  const sidebar = (isMobile) => (
+    <div className="flex h-full flex-col">
+      <div className={cn('flex h-14 items-center border-b border-slate-800/70 px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}>
+        <Logo collapsed={collapsed && !isMobile} />
+        {isMobile && <button onClick={() => setMobileOpen(false)} className="p-1 text-slate-500"><X className="h-4 w-4" /></button>}
+      </div>
+      <div className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+        {(!collapsed || isMobile) && <SidebarSearch onOpen={() => setPaletteOpen(true)} />}
+        {(!collapsed || isMobile) && <TraderStatusWidget />}
+        <SidebarNav collapsed={collapsed && !isMobile} onNavigate={() => setMobileOpen(false)} />
+        {(!collapsed || isMobile) && <MarketPulse />}
+        {(!collapsed || isMobile) && <QuickActions />}
+      </div>
+      {!isMobile && (
+        <button onClick={() => setCollapsed((c) => !c)} className="flex h-11 items-center justify-center gap-2 border-t border-slate-800 text-xs text-slate-500 transition-colors hover:text-slate-200">
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" /> Collapse</>}
+        </button>
+      )}
+    </div>
+  );
 
   return (
-    <>
-      <GlobalDevBanner />
-      <div className="min-h-screen bg-[#050505] pt-8">
-      {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-[#050505]/95 backdrop-blur-sm border-b border-[#1A1A1A]">
-        <div className="flex items-center justify-between p-4">
-        <div className="flex items-center gap-2">
-          <BrandLogo className="w-8 h-8" />
-          <span className="text-base font-bold text-white tracking-wider">TRAIDE MARKETS</span>
-          </div>
-          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="p-2 rounded-sm hover:bg-[#121214] text-[#808080]">
-            {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-      </div>
-
-      {/* Sidebar */}
-      <aside className={`fixed top-0 left-0 h-full w-64 bg-[#050505] border-r border-[#1A1A1A] z-50 transition-transform duration-300 flex flex-col ${
-        isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } lg:translate-x-0`}>
-
-        {/* Logo */}
-        <div className="px-4 py-4 border-b border-[#1A1A1A] flex-shrink-0">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo className="w-32 h-auto" />
-          </div>
-        </div>
-
-        {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden py-2 space-y-1
-          [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-
-          {/* Search */}
-          <SidebarSearch onClose={closeSidebar} />
-
-          {/* Trader Status */}
-          <TraderStatusWidget />
-
-          {/* Market Pulse */}
-          <MarketPulse />
-
-          {/* Quick Actions */}
-          <QuickActions onClose={closeSidebar} />
-
-          {/* Divider */}
-          <div className="mx-3 border-t border-[#1A1A1A] my-1" />
-
-          {/* Navigation Groups */}
-          {NAV_GROUPS.map(group => (
-            <NavGroup
-              key={group.id}
-              group={group}
-              currentPageName={currentPageName}
-              onNavigate={closeSidebar}
-              isAdmin={currentUser?.role === 'admin'}
-            />
-          ))}
-        </div>
-
-        {/* Footer — Profile + Sign Out */}
-        <div className="flex-shrink-0 border-t border-[#1A1A1A] p-3 space-y-1">
-          <Link
-            to={createPageUrl('Profile')}
-            onClick={closeSidebar}
-            className={`flex items-center gap-2.5 px-3 py-2 transition-all border-l-2 ${
-              currentPageName === 'Profile'
-                ? 'bg-white/[0.03] text-white border-white'
-                : 'text-[#808080] hover:bg-white/[0.01] hover:text-white border-transparent'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-sm bg-[#121214] border border-[#1A1A1A] flex items-center justify-center flex-shrink-0">
-              <User size={12} className="text-[#808080]" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[11px] font-medium truncate">{currentUser?.full_name || 'Profile'}</div>
-              <div className="text-[8px] text-[#4d4d4d] truncate">{currentUser?.email || ''}</div>
-            </div>
-          </Link>
-          <button
-            onClick={signOut}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-[#808080] hover:bg-white/[0.01] hover:text-white transition-all border-l-2 border-transparent"
-          >
-            <LogOut size={12} />
-            <span className="text-[11px] font-medium">Sign Out</span>
-          </button>
-        </div>
+    <div className="flex min-h-full">
+      <aside className={cn('fixed inset-y-0 left-0 z-30 hidden border-r border-slate-800 bg-ink transition-[width] duration-300 lg:block', collapsed ? 'w-[68px]' : 'w-[248px]')}>
+        {sidebar(false)}
       </aside>
-
-      {/* Mobile overlay */}
-      {isSidebarOpen && (
-        <div className="fixed inset-0 bg-black/80 z-40 lg:hidden" onClick={closeSidebar} />
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div className="absolute inset-0 bg-black/30" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-[280px] animate-fadeUp border-r border-slate-800 bg-surface">{sidebar(true)}</aside>
+        </div>
       )}
 
-      {/* Main Content */}
-      <main className="lg:ml-64 pt-16 lg:pt-0 p-6">
-        <div className="w-full mx-auto">
-          {children}
-        </div>
-      </main>
+      <div className={cn('flex min-w-0 flex-1 flex-col transition-[padding] duration-300', collapsed ? 'lg:pl-[68px]' : 'lg:pl-[248px]')}>
+        <header className="sticky top-0 z-20 border-b border-slate-800 bg-ink">
+          <div className="flex h-14 items-center gap-3 px-4">
+            <button onClick={() => setMobileOpen(true)} className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-800/60 lg:hidden" aria-label="Open menu"><Menu className="h-4 w-4" /></button>
+            <div className="lg:hidden"><Logo collapsed /></div>
+            <MarketClock />
+            <span className="hidden items-center gap-1.5 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-2xs font-medium text-amber-300/90 xl:flex" title="Prices are generated by a local simulator. Connect a licensed NSE feed for live data.">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />Simulated feed · local mode
+            </span>
+            <div className="ml-auto flex items-center gap-1.5">
+              <button onClick={() => setPaletteOpen(true)} className="hidden w-64 items-center justify-between gap-2 rounded-full border border-slate-800 bg-surface px-4 py-2 text-[13px] text-slate-500 transition-colors hover:border-slate-700 sm:flex">
+                Search <span className="kbd">Ctrl K</span>
+              </button>
+              <Link to="/Profile?tab=settings" className="grid h-9 w-9 place-items-center rounded-full text-slate-300 transition-colors hover:bg-slate-800" aria-label="Settings" title="Settings"><Settings className="h-4 w-4" /></Link>
+              <Notifications />
+              <Link to="/Profile" className="ml-1 flex items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors hover:bg-slate-800">
+                <Avatar name={user?.full_name} src={user?.profile_picture} size={30} />
+                <div className="hidden leading-tight sm:block">
+                  <p className="text-xs font-medium text-slate-200">{user?.full_name}</p>
+                  <p className="text-2xs text-slate-500">@{user?.username} · {user?.role}</p>
+                </div>
+              </Link>
+            </div>
+          </div>
+          <NSETickerStrip />
+        </header>
+
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6 lg:py-6">
+          <div key={loc.pathname} className="animate-fadeUp"><Outlet /></div>
+        </main>
+        <footer className="border-t border-slate-800 px-6 py-4 text-center text-xs text-slate-500">
+          Traide Markets · Educational tool. Not investment advice. Market data simulated; fundamentals are reference values.
+        </footer>
+      </div>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
-    </>
   );
 }

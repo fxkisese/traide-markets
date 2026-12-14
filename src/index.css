@@ -1,85 +1,50 @@
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: #050505;
-    --foreground: #ffffff;
-    --card: #0a0a0c;
-    --card-foreground: #ffffff;
-    --popover: #0a0a0c;
-    --popover-foreground: #ffffff;
-    --primary: #ffffff;
-    --primary-foreground: #000000;
-    --secondary: #121214;
-    --secondary-foreground: #ffffff;
-    --muted: #121214;
-    --muted-foreground: #808080;
-    --accent: #121214;
-    --accent-foreground: #ffffff;
-    --destructive: #7f1d1d;
-    --destructive-foreground: #ffffff;
-    --border: #1A1A1A;
-    --input: #1A1A1A;
-    --ring: #333333;
-    --radius: 0rem;
-    --chart-1: #3b82f6;
-    --chart-2: #10b981;
-    --chart-3: #f59e0b;
-    --chart-4: #8b5cf6;
-    --chart-5: #ec4899;
-  }
-
-  .dark {
-    --background: #050505;
-    --foreground: #ffffff;
-    --card: #0a0a0c;
-    --card-foreground: #ffffff;
-    --popover: #0a0a0c;
-    --popover-foreground: #ffffff;
-    --primary: #ffffff;
-    --primary-foreground: #000000;
-    --secondary: #121214;
-    --secondary-foreground: #ffffff;
-    --muted: #121214;
-    --muted-foreground: #808080;
-    --accent: #121214;
-    --accent-foreground: #ffffff;
-    --destructive: #7f1d1d;
-    --destructive-foreground: #ffffff;
-    --border: #1A1A1A;
-    --input: #1A1A1A;
-    --ring: #333333;
-    --chart-1: #3b82f6;
-    --chart-2: #10b981;
-    --chart-3: #f59e0b;
-    --chart-4: #8b5cf6;
-    --chart-5: #ec4899;
-  }
-
-  .theme {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
-  }
-
-  * {
-    @apply border-border outline-ring/50;
-  }
-
+  html, body, #root { height: 100%; }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-ink text-slate-200 font-sans antialiased;
+    font-feature-settings: 'cv11', 'tnum' 0;
   }
-
-  html {
-    @apply font-sans;
-  }
+  ::selection { background: rgb(var(--c-primary) / .15); }
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--c-scrollbar)) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb { background: rgb(var(--c-scrollbar)); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  *::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--c-scrollbar-hover)); }
+  :focus-visible { outline: 2px solid rgb(var(--c-primary)); outline-offset: 2px; }
+  .dark input[type='date']::-webkit-calendar-picker-indicator { filter: invert(.8); }
 }
 
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+@layer components {
+  /* Kept so existing markup still works; intentionally plain now. */
+  .grid-bg { background: none; }
+  .glass-top::before { content: none; }
+  .text-gradient { color: inherit; }
+
+  .card { @apply relative rounded-xl border border-slate-800 bg-surface shadow-card; }
+  .card-hover { @apply transition-colors duration-150 hover:border-slate-700; }
+  .label { @apply text-xs font-medium text-slate-500; }
+  .num { @apply tabular-nums; }
+  .chip { @apply inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-medium; }
+  .input {
+    @apply w-full rounded-lg border border-slate-700 bg-surface px-3 py-2 text-[13px] text-slate-100 placeholder:text-slate-600
+      outline-none transition focus:border-slate-300 focus:ring-2 focus:ring-primary/10;
+  }
+  .kbd { @apply rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-sans text-2xs text-slate-500; }
+  .divider { @apply h-px w-full bg-slate-800; }
+  .shimmer {
+    background: linear-gradient(90deg, rgb(var(--c-shimmer-a)) 25%, rgb(var(--c-shimmer-b)) 50%, rgb(var(--c-shimmer-a)) 75%);
+    background-size: 200% 100%;
+    @apply animate-shimmer;
+  }
+  .prose-coach p { @apply mb-2 last:mb-0; }
+  .prose-coach ul { @apply mb-2 list-disc space-y-1 pl-5; }
+  .prose-coach strong { @apply font-semibold text-slate-100; }
 }
+
+.recharts-cartesian-grid line { stroke: rgb(var(--c-chart-grid)); }
+.recharts-tooltip-cursor { fill: rgb(var(--c-slate-100) / .04); }
+.recharts-polar-grid line, .recharts-polar-grid path { stroke: rgb(var(--c-chart-grid)); }
+.recharts-text { fill: #737373; font-size: 11px; font-family: 'Inter Variable', Inter, system-ui, sans-serif; }

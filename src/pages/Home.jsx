@@ -1,351 +1,244 @@
-import React, { useState } from 'react';
-import { entities } from '@/api/entities';
-import { useAuth } from '@/lib/AuthContext';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, ShieldAlert, AlertTriangle } from 'lucide-react';
-import { CreateAccountForm } from '../components/CreateAccountForm';
-import { AccountCard } from '../components/AccountCard';
-import { createPageUrl } from '../utils';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { TrendingUp, Target, Wallet, Activity, Sparkles, ArrowRight, Eye, Zap, ShieldCheck, Bot, Flame, Plus } from 'lucide-react';
+import { Card, CardHeader, Stat, Sparkline, Badge, Button, ScoreRing, ChartTooltip, Delta, Markdown, Skeleton } from '../components/ui';
+import { useEntityList, useAI } from '../lib/hooks';
+import { useAuth } from '../lib/AuthContext';
+import { useLivePrices, useIndices } from '../components/market/useLivePrice';
+import { tradeStats } from '../api/aiEngine';
+import { computeCompliance } from '../components/compliance/complianceEngine';
+import { NSE_STOCKS } from '../components/nse/nseData';
+import MarketSessionsClock from '../components/market/MarketSessionsClock';
+import { cn, fmtKES, fmtPct, fmtDate, sum, usd } from '../lib/utils';
 
-
-function MetricCard({ label, value, sub, color = 'slate', tooltip }) {
-  const colorMap = {
-    slate: 'text-white',
-    emerald: 'text-emerald-400',
-    rose: 'text-rose-400',
-    amber: 'text-amber-400',
-    blue: 'text-blue-400',
-    violet: 'text-violet-400',
-  };
-  return (
-    <div className="group relative p-5 bg-[#0d1117] border border-slate-800/80 rounded-sm hover:border-slate-700 transition-all">
-      <div className="text-[10px] text-slate-600 uppercase tracking-widest mb-3 font-medium">{label}</div>
-      <div className={`text-xl font-bold font-mono ${colorMap[color]}`}>{value}</div>
-      {sub && <div className="text-xs text-slate-600 mt-1.5 font-mono">{sub}</div>}
-      {tooltip && (
-        <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block z-10 bg-slate-900 border border-slate-700 text-xs text-slate-300 px-3 py-2 rounded-sm shadow-xl w-56 leading-relaxed">
-          {tooltip}
-        </div>
-      )}
-    </div>
-  );
+function greetingFor(h) {
+  if (h >= 5 && h < 12) return 'Good morning';
+  if (h >= 12 && h < 17) return 'Good afternoon';
+  return 'Good evening';
 }
 
-function StatusBanner({ totalPnL, winRate, totalTrades, currentDD }) {
-  let status = 'STABLE';
-  let color = 'text-emerald-400';
-  let borderColor = 'border-emerald-900/40';
-  let bg = 'bg-emerald-950/10';
-  let dot = 'bg-emerald-400';
-
-  if (totalTrades === 0) {
-    status = 'AWAITING EXECUTION';
-    color = 'text-slate-500';
-    borderColor = 'border-slate-800';
-    bg = 'bg-slate-900/40';
-    dot = 'bg-slate-600';
-  } else if (currentDD > 7 || winRate < 35) {
-    status = 'UNDER PRESSURE';
-    color = 'text-rose-400';
-    borderColor = 'border-rose-900/40';
-    bg = 'bg-rose-950/10';
-    dot = 'bg-rose-400';
-  } else if (currentDD > 4 || winRate < 50) {
-    status = 'ELEVATED RISK';
-    color = 'text-amber-400';
-    borderColor = 'border-amber-900/40';
-    bg = 'bg-amber-950/10';
-    dot = 'bg-amber-400';
-  }
-
-  return (
-    <div className={`flex items-center gap-3 px-4 py-2.5 border ${borderColor} ${bg} rounded-sm`}>
-      <div className={`w-1.5 h-1.5 rounded-full ${dot} animate-pulse`} />
-      <span className="text-[10px] text-slate-600 uppercase tracking-widest">Portfolio Status</span>
-      <span className={`text-xs font-semibold ${color} tracking-wide`}>{status}</span>
-    </div>
-  );
+/** Greeting from the viewer's local clock, re-checked every minute. */
+function useGreeting() {
+  const [h, setH] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const id = setInterval(() => setH(new Date().getHours()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return greetingFor(h);
 }
 
-export default function HomePage() {
-  const [showCreateForm, setShowCreateForm] = useState(false);
-  const { user: currentUser } = useAuth();
-  const queryClient = useQueryClient();
+export default function Home() {
+  const { user } = useAuth();
+  const { data: trades = [], isLoading } = useEntityList('Trade', { sort: 'entry_date' });
+  const { data: nse = [] } = useEntityList('NSETrade');
+  const { data: watch = [] } = useEntityList('NSEWatchlist');
+  const { data: accounts = [] } = useEntityList('Account');
+  const quotes = useLivePrices();
+  const idx = useIndices();
+  const greeting = useGreeting();
+  const firstName = user?.full_name?.trim().split(/\s+/)[0] || 'Trader';
 
-  const { data: accounts = [], isLoading: accountsLoading } = useQuery({
-    queryKey: ['accounts', currentUser?.email],
-    queryFn: () => entities.Account.filter({ user_id: currentUser.id }),
-    enabled: !!currentUser,
-    initialData: []
-  });
+  const st = useMemo(() => tradeStats(trades), [trades]);
+  const comp = useMemo(() => computeCompliance({ trades, nseTrades: nse, user, accounts }), [trades, nse, user, accounts]);
+  const equity = useMemo(() => {
+    let cum = 0;
+    return trades.filter((t) => t.status === 'closed').sort((a, b) => a.exit_date.localeCompare(b.exit_date)).map((t) => ({ date: t.exit_date.slice(0, 10), equity: (cum += t.pnl) }));
+  }, [trades]);
 
-  const { data: allTrades = [] } = useQuery({
-    queryKey: ['trades', currentUser?.email],
-    queryFn: async () => {
-      const trades = await entities.Trade.list('-created_at');
-      return trades.filter(t => accounts.some(a => a.id === t.account_id));
-    },
-    enabled: !!currentUser && accounts.length > 0,
-    initialData: []
-  });
+  const openNse = nse.filter((t) => t.status === 'open');
+  const nseValue = sum(openNse, (t) => (quotes[t.ticker]?.price ?? t.price_kes) * t.quantity);
+  const nseCost = sum(openNse, (t) => t.total_value_kes);
+  const nseUnreal = nseValue - nseCost;
 
-  const createAccountMutation = useMutation({
-    mutationFn: (accountData) => entities.Account.create(accountData),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['accounts'] });
-      setShowCreateForm(false);
-    },
-    onError: (err) => {
-      console.error('[Home] Account creation failed:', err);
-    }
-  });
+  const movers = NSE_STOCKS.map((s) => quotes[s.ticker]).sort((a, b) => b.changePct - a.changePct);
+  const { data: sig } = useAI('signals', {}, { key: ['home'] });
+  const { data: coach } = useAI('coach', { prompt: 'how am i doing', trades: nse, genericTrades: trades, user }, { key: ['home-coach', nse.length, trades.length], enabled: !!user });
 
-  if (!accountsLoading && accounts.length === 0 && !showCreateForm) {
-    setShowCreateForm(true);
-    return null;
-  }
-
-  // Derived metrics
-  const closedTrades = allTrades.filter(t => t.status === 'closed');
-  const openTrades = allTrades.filter(t => t.status === 'open');
-  const winningTrades = closedTrades.filter(t => (t.pnl ?? 0) > 0);
-  const losingTrades = closedTrades.filter(t => (t.pnl ?? 0) < 0);
-  const winRate = closedTrades.length > 0 ? (winningTrades.length / closedTrades.length) * 100 : 0;
-  const totalPnL = closedTrades.reduce((sum, t) => sum + (t.pnl ?? 0), 0);
-  const unrealizedPnL = openTrades.reduce((sum, t) => sum + (t.unrealized_pnl ?? 0), 0);
-  const totalCapital = accounts.reduce((sum, a) => sum + (a.size ?? 0), 0);
-  const avgWin = winningTrades.length > 0 ? winningTrades.reduce((s, t) => s + t.pnl, 0) / winningTrades.length : 0;
-  const avgLoss = losingTrades.length > 0 ? Math.abs(losingTrades.reduce((s, t) => s + t.pnl, 0) / losingTrades.length) : 0;
-  const profitFactor = avgLoss > 0 ? avgWin / avgLoss : 0;
-  const expectancy = closedTrades.length > 0
-    ? ((winRate / 100) * avgWin) - ((1 - winRate / 100) * avgLoss)
-    : 0;
-  const largestWin = winningTrades.length > 0 ? Math.max(...winningTrades.map(t => t.pnl)) : 0;
-  const largestLoss = losingTrades.length > 0 ? Math.min(...losingTrades.map(t => t.pnl)) : 0;
-
-  // Drawdown from running equity
-  let peak = 0, maxDD = 0, runningPnL = 0;
-  const sorted = [...closedTrades].sort((a, b) => new Date(a.entry_date) - new Date(b.entry_date));
-  sorted.forEach(t => {
-    runningPnL += (t.pnl ?? 0);
-    if (runningPnL > peak) peak = runningPnL;
-    const dd = peak > 0 ? ((peak - runningPnL) / peak) * 100 : 0;
-    if (dd > maxDD) maxDD = dd;
-  });
-
-  const activeCount = accounts.filter(a => a.status === 'Active').length;
-  const breachCount = accounts.filter(a => a.status === 'Failed' || a.manual_breach).length;
-
-  const noTrades = closedTrades.length === 0;
-
-  if (showCreateForm) {
-    return (
-      <div className="min-h-screen">
-        <div className="max-w-2xl mx-auto">
-          <button
-            onClick={() => setShowCreateForm(false)}
-            className="text-[10px] text-slate-600 hover:text-slate-400 transition-colors uppercase tracking-widest mb-6 block"
-          >
-            ← Return to Capital Overview
-          </button>
-          <CreateAccountForm onSubmit={async (d) => {
-            return await createAccountMutation.mutateAsync(d);
-          }} />
-        </div>
-      </div>
-    );
-  }
+  const streak = (() => {
+    const closed = trades.filter((t) => t.status === 'closed').sort((a, b) => b.exit_date.localeCompare(a.exit_date));
+    let n = 0; const first = closed[0]?.pnl > 0;
+    for (const t of closed) { if ((t.pnl > 0) === first) n++; else break; }
+    return { n, win: first };
+  })();
 
   return (
-    <>
-
-      <div className="space-y-6">
-      {/* Header Row */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[10px] text-slate-600 uppercase tracking-[0.2em] mb-1">Traide Markets · Capital Command</p>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Portfolio Overview</h1>
-          <div className="flex items-center gap-4 mt-2 text-xs text-slate-600 font-mono">
-            {currentUser?.email && <span>Holder: {currentUser.email}</span>}
-            <span>·</span>
-            <span>Portfolios: {accounts.length}</span>
-            <span>·</span>
-            <span>Allocated: ${totalCapital.toLocaleString()}</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 flex-shrink-0">
-          <StatusBanner totalPnL={totalPnL} winRate={winRate} totalTrades={closedTrades.length} currentDD={maxDD} />
-          <div className="flex gap-2">
-
-            <button onClick={() => setShowCreateForm(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-medium rounded-sm transition-all">
-              <Plus className="w-3.5 h-3.5" />
-              New Portfolio
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Core Capital Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <MetricCard
-          label="Total Allocated Capital"
-          value={`$${totalCapital.toLocaleString()}`}
-          sub={`${accounts.length} portfolio${accounts.length !== 1 ? 's' : ''} · ${activeCount} active`}
-          color="slate"
-          tooltip="Sum of starting balances across all registered portfolios."
-        />
-        <MetricCard
-          label="Net Realized P&L"
-          value={`${totalPnL >= 0 ? '+' : ''}$${Math.abs(totalPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          sub={totalCapital > 0 ? `${((totalPnL / totalCapital) * 100).toFixed(2)}% return` : '—'}
-          color={totalPnL >= 0 ? 'emerald' : 'rose'}
-          tooltip="Cumulative profit or loss from all closed trades across all portfolios."
-        />
-        <MetricCard
-          label="Unrealized Exposure"
-          value={`${unrealizedPnL >= 0 ? '+' : ''}$${Math.abs(unrealizedPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          sub={`${openTrades.length} open position${openTrades.length !== 1 ? 's' : ''}`}
-          color={unrealizedPnL >= 0 ? 'emerald' : 'amber'}
-          tooltip="Mark-to-market P&L from currently open positions."
-        />
-        <MetricCard
-          label="Max Historical Drawdown"
-          value={`${maxDD.toFixed(2)}%`}
-          sub={breachCount > 0 ? `${breachCount} capital breach event${breachCount > 1 ? 's' : ''}` : 'No breach events'}
-          color={maxDD > 7 ? 'rose' : maxDD > 4 ? 'amber' : 'slate'}
-          tooltip="Peak-to-trough drawdown computed from equity curve across all portfolios."
-        />
-      </div>
-
-      {/* Performance + Risk Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-        {/* Performance Distribution */}
-        <div className="lg:col-span-2 p-5 bg-[#0d1117] border border-slate-800/80 rounded-sm">
-          <div className="text-[10px] text-slate-600 uppercase tracking-widest mb-5">Performance Distribution</div>
-          {noTrades ? (
-            <div className="py-8 text-center">
-              <div className="text-slate-700 text-sm mb-1">No trade data recorded.</div>
-              <div className="text-xs text-slate-800">Begin structured execution to activate analytics.</div>
+    <div className="space-y-5">
+      {/* Hero */}
+      <Card className="overflow-hidden">
+        <div className="relative flex flex-col gap-6 p-5 sm:p-6 xl:flex-row xl:items-start">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-slate-500">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-100 sm:text-[28px]">
+              {greeting}, {firstName}
+            </h1>
+            <p className="mt-1.5 max-w-xl text-[13px] text-slate-400">
+              NASI at <span className="num text-slate-200">{idx.NASI?.price.toFixed(2)}</span> <span className={cn('num', idx.NASI?.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>({fmtPct(idx.NASI?.changePct)})</span>.
+              {' '}You have <span className="text-slate-200">{openNse.length} open NSE positions</span> and your discipline score is <span className={cn(comp.score >= 75 ? 'text-emerald-400' : 'text-amber-400')}>{comp.score}</span>.
+              {streak.n >= 2 && <> You're on a <span className={streak.win ? 'text-emerald-400' : 'text-rose-400'}>{streak.n}-trade {streak.win ? 'winning' : 'losing'} streak</span>{streak.win ? '. Stay humble.' : '. Consider sizing down.'}</>}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link to="/Journal?new=1"><Button variant="primary" icon={Plus}>Log trade</Button></Link>
+              <Link to="/Checklist"><Button icon={ShieldCheck}>Pre-trade check</Button></Link>
+              <Link to="/Coach"><Button variant="ghost" icon={Bot}>Ask coach</Button></Link>
             </div>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[
-                { label: 'Win Rate', value: `${winRate.toFixed(1)}%`, sub: `${winningTrades.length}W · ${losingTrades.length}L`, color: winRate >= 50 ? 'text-emerald-400' : 'text-rose-400' },
-                { label: 'Profit Factor', value: profitFactor.toFixed(2), sub: 'Avg W / Avg L', color: profitFactor >= 1.5 ? 'text-emerald-400' : profitFactor >= 1 ? 'text-amber-400' : 'text-rose-400' },
-                { label: 'Expectancy', value: `${expectancy >= 0 ? '+' : ''}$${Math.abs(expectancy).toFixed(2)}`, sub: 'per trade', color: expectancy >= 0 ? 'text-emerald-400' : 'text-rose-400' },
-                { label: 'Total Trades', value: closedTrades.length, sub: 'closed', color: 'text-white' },
-                { label: 'Avg Win', value: `+$${avgWin.toFixed(2)}`, sub: 'per winning trade', color: 'text-emerald-400' },
-                { label: 'Avg Loss', value: `-$${avgLoss.toFixed(2)}`, sub: 'per losing trade', color: 'text-rose-400' },
-                { label: 'Largest Win', value: `+$${largestWin.toFixed(2)}`, sub: 'single trade', color: 'text-emerald-400' },
-                { label: 'Largest Loss', value: `$${largestLoss.toFixed(2)}`, sub: 'single trade', color: 'text-rose-400' },
-              ].map(m => (
-                <div key={m.label} className="p-3 bg-slate-900/60 border border-slate-800/60 rounded-sm">
-                  <div className="text-[9px] text-slate-600 uppercase tracking-widest mb-2">{m.label}</div>
-                  <div className={`text-sm font-bold font-mono ${m.color}`}>{m.value}</div>
-                  <div className="text-[10px] text-slate-700 mt-0.5">{m.sub}</div>
+            <div className="mt-5 flex items-center gap-6">
+              <ScoreRing value={comp.score} size={104} label="Discipline" sublabel={comp.status} />
+              <div className="hidden space-y-2.5 sm:block">
+              {comp.rules.slice(0, 4).map((r) => (
+                <div key={r.id} className="flex items-center gap-2 text-xs">
+                  <span className={cn('h-1.5 w-1.5 rounded-full', r.status === 'pass' ? 'bg-emerald-400' : r.status === 'warn' ? 'bg-amber-400' : 'bg-rose-400')} />
+                  <span className="w-44 truncate text-slate-400">{r.label}</span>
+                  <span className="num text-slate-300">{Math.round(r.adherence * 100)}%</span>
                 </div>
               ))}
+              </div>
             </div>
-          )}
-        </div>
-
-        {/* Risk Oversight Panel */}
-        <div className="p-5 bg-[#0d1117] border border-slate-800/80 rounded-sm">
-          <div className="flex items-center gap-2 mb-5">
-            <ShieldAlert className="w-3.5 h-3.5 text-slate-600" />
-            <span className="text-[10px] text-slate-600 uppercase tracking-widest">Risk Oversight</span>
           </div>
-          <div className="space-y-4">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] text-slate-600 uppercase tracking-widest">Drawdown Exposure</span>
-                <span className={`text-xs font-mono font-semibold ${maxDD > 7 ? 'text-rose-400' : maxDD > 4 ? 'text-amber-400' : 'text-slate-400'}`}>{maxDD.toFixed(2)}%</span>
-              </div>
-              <div className="h-1 bg-slate-900 rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${maxDD > 7 ? 'bg-rose-500' : maxDD > 4 ? 'bg-amber-500' : 'bg-slate-600'}`}
-                  style={{ width: `${Math.min(maxDD * 5, 100)}%` }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] text-slate-600 uppercase tracking-widest">Win Rate</span>
-                <span className={`text-xs font-mono font-semibold ${winRate >= 50 ? 'text-emerald-400' : winRate >= 35 ? 'text-amber-400' : 'text-rose-400'}`}>{noTrades ? '—' : `${winRate.toFixed(1)}%`}</span>
-              </div>
-              <div className="h-1 bg-slate-900 rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all ${winRate >= 50 ? 'bg-emerald-500' : winRate >= 35 ? 'bg-amber-500' : 'bg-rose-500'}`}
-                  style={{ width: noTrades ? '0%' : `${winRate}%` }} />
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-800/60">
-              <div className="text-[10px] text-slate-600 uppercase tracking-widest mb-3">Portfolio Status</div>
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Active Portfolios</span>
-                  <span className="text-xs font-mono text-slate-300">{activeCount}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Capital Breach Events</span>
-                  <span className={`text-xs font-mono ${breachCount > 0 ? 'text-rose-400' : 'text-slate-500'}`}>{breachCount}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Open Positions</span>
-                  <span className={`text-xs font-mono ${openTrades.length > 0 ? 'text-amber-400' : 'text-slate-500'}`}>{openTrades.length}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Closed Trades</span>
-                  <span className="text-xs font-mono text-slate-300">{closedTrades.length}</span>
-                </div>
-              </div>
-            </div>
-
-            {breachCount > 0 && (
-              <div className="p-3 bg-rose-950/20 border border-rose-900/40 rounded-sm flex items-start gap-2">
-                <AlertTriangle className="w-3 h-3 text-rose-500 flex-shrink-0 mt-0.5" />
-                <span className="text-[10px] text-rose-400 leading-relaxed">Capital breach event detected. Review affected portfolios immediately.</span>
-              </div>
-            )}
-          </div>
+          <MarketSessionsClock className="xl:shrink-0" />
         </div>
+      </Card>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {isLoading ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[108px]" />) : <>
+          <Stat label="Net P&L · global" value={`${usd(st.net, { dp: 0, sign: true })}`} valueClass={st.net >= 0 ? 'text-emerald-400' : 'text-rose-400'} sub={`${st.closed} closed trades`} icon={TrendingUp} tone="emerald" spark={equity.map((e) => e.equity).slice(-30)} />
+          <Stat label="Win rate" value={`${st.winRate.toFixed(1)}%`} sub={`${st.wins}W · ${st.losses}L`} icon={Target} tone="blue" />
+          <Stat label="Profit factor" value={Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞'} sub={`Exp. ${usd(st.expectancy, { dp: 0 })}/trade`} icon={Activity} tone="purple" />
+          <Stat label="NSE portfolio" value={`KES ${fmtKES(nseValue, { compact: true })}`} delta={nseCost ? (nseUnreal / nseCost) * 100 : 0} sub={`${fmtKES(nseUnreal, { sign: true, dp: 0 })} unrl.`} icon={Wallet} tone="amber" />
+        </>}
       </div>
 
-      {/* Portfolio Modules */}
-      {accounts.length > 0 && (
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <div className="text-[10px] text-slate-600 uppercase tracking-widest mb-0.5">Registered Portfolios</div>
-              <div className="text-xs text-slate-700 font-mono">{accounts.length} structure{accounts.length !== 1 ? 's' : ''} · {activeCount} active</div>
-            </div>
+      <div className="grid gap-5 xl:grid-cols-3">
+        {/* Equity */}
+        <Card className="xl:col-span-2">
+          <CardHeader label="Performance" title="Equity curve · global journal" icon={TrendingUp} iconTone="text-emerald-400"
+            actions={<Link to="/Analytics"><Button size="xs" variant="ghost">Analytics <ArrowRight className="h-3 w-3" /></Button></Link>} />
+          <div className="h-[280px] px-2 pb-3 pt-4">
+            <ResponsiveContainer>
+              <AreaChart data={equity} margin={{ left: 0, right: 8, top: 4, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="eq" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={50} tickFormatter={(d) => fmtDate(d)} />
+                <YAxis tickLine={false} axisLine={false} width={50} tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} />
+                <Tooltip content={<ChartTooltip formatter={(v) => `${usd(v, { dp: 0 })}`} labelFormatter={(l) => fmtDate(l, { day: 'numeric', month: 'short', year: 'numeric' })} />} />
+                <Area type="monotone" dataKey="equity" name="Equity" stroke="#10b981" strokeWidth={2} fill="url(#eq)" />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
-          {accountsLoading ? (
-            <div className="text-center py-12 text-xs text-slate-700 uppercase tracking-widest">Loading portfolios...</div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {accounts.map(account => {
-                const accountTrades = allTrades.filter(t => t.account_id === account.id);
+        </Card>
+
+        {/* Coach */}
+        <Card className="flex flex-col overflow-hidden">
+          <CardHeader label="Coach AI" title="Today's briefing" icon={Sparkles} iconTone="text-purple-400" actions={<Badge tone="purple">AI</Badge>} />
+          <div className="relative flex-1 overflow-y-auto px-4 py-3" style={{ maxHeight: 300 }}>
+            {coach ? <Markdown text={coach.response} className="text-xs" /> : <div className="space-y-2"><Skeleton className="h-3 w-3/4" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-2/3" /></div>}
+          </div>
+          <div className="border-t border-slate-800/70 p-3">
+            <Link to="/Coach"><Button variant="subtle" size="sm" className="w-full">Continue with coach <ArrowRight className="h-3 w-3" /></Button></Link>
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        {/* Watchlist */}
+        <Card>
+          <CardHeader label="NSE" title="Watchlist" icon={Eye} actions={<Link to="/NSEHub?tab=portfolio"><Button size="xs" variant="ghost">Manage</Button></Link>} />
+          <div className="divide-y divide-slate-800/60">
+            {watch.map((w) => {
+              const q = quotes[w.ticker];
+              if (!q) return null;
+              const near = w.alert_price_kes && Math.abs(q.price - w.alert_price_kes) / w.alert_price_kes < 0.03;
+              return (
+                <Link to={`/StockAnalyzer?t=${w.ticker}`} key={w.id} className="flex items-center gap-3 px-4 py-2.5 transition hover:bg-slate-800/20">
+                  <div className="w-24 min-w-0">
+                    <p className="text-[13px] font-semibold text-slate-100">{w.ticker}</p>
+                    <p className="truncate text-2xs text-slate-500">{w.company_name}</p>
+                  </div>
+                  <Sparkline data={q.spark} width={70} height={22} />
+                  <div className="ml-auto text-right">
+                    <p className="num text-[13px] text-slate-100">{q.price.toFixed(2)}</p>
+                    <Delta value={q.changePct} icon={false} className="text-2xs" />
+                  </div>
+                  {near && <span className="h-1.5 w-1.5 animate-pulseDot rounded-full bg-amber-400" title="Near alert price" />}
+                </Link>
+              );
+            })}
+          </div>
+        </Card>
+
+        {/* Movers */}
+        <Card>
+          <CardHeader label="NSE" title="Top movers" icon={Flame} iconTone="text-amber-400" actions={<Link to="/Terminal"><Button size="xs" variant="ghost">Terminal</Button></Link>} />
+          <div className="grid grid-cols-2 divide-x divide-slate-800/60">
+            {[['Gainers', movers.slice(0, 5)], ['Losers', movers.slice(-5).reverse()]].map(([l, list]) => (
+              <div key={l} className="p-3">
+                <p className="label mb-2">{l}</p>
+                <div className="space-y-2">
+                  {list.map((q) => (
+                    <div key={q.ticker} className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-200">{q.ticker}</span>
+                      <span className={cn('num rounded px-1.5 py-0.5 text-2xs font-medium', q.changePct >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400')}>{fmtPct(q.changePct)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Signals */}
+        <Card className="lg:col-span-2 xl:col-span-1">
+          <CardHeader label="AI signals" title="Highest conviction setups" icon={Zap} iconTone="text-blue-400" actions={<Link to="/NSEHub?tab=signals"><Button size="xs" variant="ghost">All</Button></Link>} />
+          <div className="space-y-2 p-3">
+            {!sig && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16" />)}
+            {sig?.signals.filter((s) => s.direction !== 'hold').slice(0, 3).map((s) => (
+              <div key={s.ticker} className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-[13px] font-semibold text-slate-50">{s.ticker}</span>
+                  <Badge tone={s.direction === 'buy' ? 'emerald' : 'rose'}>{s.direction}</Badge>
+                  <span className="num ml-auto text-xs text-slate-400">{s.confidence}%</span>
+                </div>
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800"><div className={cn('h-full rounded-full', s.direction === 'buy' ? 'bg-emerald-500' : 'bg-rose-500')} style={{ width: `${s.confidence}%` }} /></div>
+                <p className="mt-2 truncate text-2xs text-slate-500">{s.rationale.join(' · ')}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {/* Recent trades */}
+      <Card>
+        <CardHeader label="Journal" title="Recent NSE executions" icon={Activity} actions={<Link to="/NSEHub?tab=journal"><Button size="xs" variant="ghost">Open journal <ArrowRight className="h-3 w-3" /></Button></Link>} />
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className="label border-b border-slate-800/70 text-left">{['Date', 'Ticker', 'Qty', 'Entry', 'Last / Exit', 'P&L', 'Emotion', 'Status'].map((h) => <th key={h} className="px-4 py-2 font-semibold">{h}</th>)}</tr></thead>
+            <tbody>
+              {nse.slice(0, 6).map((t) => {
+                const last = t.status === 'closed' ? t.exit_price_kes : quotes[t.ticker]?.price;
+                const pnl = t.status === 'closed' ? t.pnl_kes : (last - t.price_kes) * t.quantity;
                 return (
-                  <AccountCard
-                    key={account.id}
-                    account={account}
-                    trades={accountTrades}
-                    onSelect={() => {
-                      localStorage.setItem('selectedAccountId', account.id);
-                      window.location.href = createPageUrl('Journal');
-                    }}
-                  />
+                  <tr key={t.id} className="border-b border-slate-800/40 transition hover:bg-slate-800/20">
+                    <td className="num px-4 py-2.5 text-slate-500">{fmtDate(t.trade_date)}</td>
+                    <td className="px-4 py-2.5 font-semibold text-slate-100">{t.ticker}</td>
+                    <td className="num px-4 py-2.5 text-slate-300">{t.quantity.toLocaleString()}</td>
+                    <td className="num px-4 py-2.5 text-slate-300">{t.price_kes.toFixed(2)}</td>
+                    <td className="num px-4 py-2.5 text-slate-300">{last?.toFixed(2)}</td>
+                    <td className={cn('num px-4 py-2.5 font-medium', pnl >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{fmtKES(pnl, { sign: true, dp: 0 })}</td>
+                    <td className="px-4 py-2.5"><Badge tone={{ fomo: 'rose', fearful: 'amber', calm: 'emerald', confident: 'blue', uncertain: 'slate' }[t.emotion_tag]}>{t.emotion_tag}</Badge></td>
+                    <td className="px-4 py-2.5"><Badge tone={t.status === 'open' ? 'cyan' : 'slate'} dot={t.status === 'open' ? 'pulse' : undefined}>{t.status}</Badge></td>
+                  </tr>
                 );
               })}
-            </div>
-          )}
+            </tbody>
+          </table>
         </div>
-      )}
-      </div>
-    </>
+      </Card>
+    </div>
   );
 }

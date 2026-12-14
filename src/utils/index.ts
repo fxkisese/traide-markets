@@ -1,1 +1,0 @@
-export const createPageUrl = (path) => `/${path.toLowerCase().replace(/\s+/g, '-')}`;

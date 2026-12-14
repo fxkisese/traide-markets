@@ -1,324 +1,66 @@
-import React, { useState } from 'react';
-import { entities } from '@/api/entities';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Plus, Trash2, Edit, CheckCircle, XCircle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { Bell, Plus, Trash2, BellRing } from 'lucide-react';
+import { Card, CardHeader, Button, Select, Input, Switch, Badge, Empty } from '../ui';
+import { useEntityList, useEntityMutations } from '../../lib/hooks';
+import { useAuth } from '../../lib/AuthContext';
+import { useLivePrices } from './useLivePrice';
+import { useToast } from '../ui/toast';
+import { NSE_STOCKS, GLOBAL_SYMBOLS } from '../nse/nseData';
+import { cn, fmtNum } from '../../lib/utils';
 
-export default function AlertManager({ user }) {
-  const [showForm, setShowForm] = useState(false);
-  const [editingAlert, setEditingAlert] = useState(null);
-  const [formData, setFormData] = useState({
-    alert_type: 'ai_prediction',
-    symbol: '',
-    condition: 'bullish',
-    threshold: 80,
-    confidence_min: 80,
-    notification_type: 'in_app'
-  });
+const SYMBOLS = [...NSE_STOCKS.map((s) => s.ticker), ...GLOBAL_SYMBOLS.map((g) => g.ticker)];
 
-  const queryClient = useQueryClient();
+export default function AlertManager() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const { data: alerts = [] } = useEntityList('Alert');
+  const { create, update, remove } = useEntityMutations('Alert', { successMsg: { create: 'Alert armed' } });
+  const quotes = useLivePrices();
+  const [f, setF] = useState({ symbol: 'SCOM', condition: 'above', threshold: '' });
+  const fired = useRef(new Set());
 
-  const { data: alerts = [] } = useQuery({
-    queryKey: ['alerts', user?.email],
-    queryFn: () => entities.Alert.filter({ user_email: user.email }),
-    enabled: !!user?.email,
-    initialData: []
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (data) => entities.Alert.create({ ...data, user_email: user.email }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['alerts'] });
-      setShowForm(false);
-      setFormData({
-        alert_type: 'ai_prediction',
-        symbol: '',
-        condition: 'bullish',
-        threshold: 80,
-        confidence_min: 80,
-        notification_type: 'in_app'
-      });
+  useEffect(() => {
+    for (const a of alerts) {
+      if (!a.is_active || a.alert_type === 'ai_prediction' || fired.current.has(a.id)) continue;
+      const q = quotes[a.symbol];
+      if (!q || a.threshold == null) continue;
+      const hit = a.condition === 'above' ? q.price >= a.threshold : a.condition === 'below' ? q.price <= a.threshold : false;
+      if (hit) {
+        fired.current.add(a.id);
+        toast({ title: `🔔 ${a.symbol} ${a.condition} ${a.threshold}`, description: `Now ${fmtNum(q.price, q.dp)}`, tone: 'amber', duration: 6000 });
+        update.mutate({ id: a.id, data: { last_triggered: new Date().toISOString(), is_active: false } });
+      }
     }
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => entities.Alert.update(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['alerts'] });
-      setEditingAlert(null);
-    }
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id) => entities.Alert.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['alerts'] });
-    }
-  });
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (editingAlert) {
-      updateMutation.mutate({ id: editingAlert.id, data: formData });
-    } else {
-      createMutation.mutate(formData);
-    }
-  };
-
-  const handleEdit = (alert) => {
-    setEditingAlert(alert);
-    setFormData({
-      alert_type: alert.alert_type,
-      symbol: alert.symbol || '',
-      condition: alert.condition,
-      threshold: alert.threshold || 80,
-      confidence_min: alert.confidence_min || 80,
-      notification_type: alert.notification_type
-    });
-    setShowForm(true);
-  };
-
-  const toggleActive = (alert) => {
-    updateMutation.mutate({
-      id: alert.id,
-      data: { ...alert, is_active: !alert.is_active }
-    });
-  };
-
-  const getAlertTypeLabel = (type) => {
-    const labels = {
-      ai_prediction: 'AI Prediction',
-      price_change: 'Price Change',
-      vix_level: 'VIX Level',
-      sentiment_shift: 'Sentiment Shift'
-    };
-    return labels[type] || type;
-  };
-
-  const getConditionLabel = (condition) => {
-    const labels = {
-      above: 'Above',
-      below: 'Below',
-      equals: 'Equals',
-      bullish: 'Bullish',
-      bearish: 'Bearish'
-    };
-    return labels[condition] || condition;
-  };
+  }, [quotes, alerts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Card className="bg-black border-amber-500/20">
-      <CardHeader className="border-b border-amber-500/20">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base text-amber-400 font-mono uppercase">Smart Alerts</CardTitle>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowForm(!showForm)}
-            className="text-amber-400 hover:bg-amber-500/10"
-          >
-            {showForm ? <XCircle className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          </Button>
-        </div>
-      </CardHeader>
-
-      <CardContent className="p-4 space-y-3">
-        <AnimatePresence>
-          {showForm && (
-            <motion.form
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              onSubmit={handleSubmit}
-              className="space-y-3 overflow-hidden"
-            >
-              <div className="p-3 bg-slate-950/50 rounded-lg border border-amber-500/20">
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-xs text-amber-400 font-mono mb-1 block">Alert Type</label>
-                    <select
-                      value={formData.alert_type}
-                      onChange={(e) => setFormData({ ...formData, alert_type: e.target.value })}
-                      className="w-full bg-black border border-amber-500/30 rounded px-3 py-2 text-sm text-white font-mono"
-                    >
-                      <option value="ai_prediction">AI Prediction</option>
-                      <option value="price_change">Price Change</option>
-                      <option value="vix_level">VIX Level</option>
-                      <option value="sentiment_shift">Sentiment Shift</option>
-                    </select>
-                  </div>
-
-                  {(formData.alert_type === 'ai_prediction' || formData.alert_type === 'price_change') && (
-                    <div>
-                      <label className="text-xs text-amber-400 font-mono mb-1 block">Symbol</label>
-                      <Input
-                        value={formData.symbol}
-                        onChange={(e) => setFormData({ ...formData, symbol: e.target.value.toUpperCase() })}
-                        placeholder="AAPL, EURUSD, BTC..."
-                        className="bg-black border-amber-500/30 text-white font-mono"
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="text-xs text-amber-400 font-mono mb-1 block">Condition</label>
-                    <select
-                      value={formData.condition}
-                      onChange={(e) => setFormData({ ...formData, condition: e.target.value })}
-                      className="w-full bg-black border border-amber-500/30 rounded px-3 py-2 text-sm text-white font-mono"
-                    >
-                      {formData.alert_type === 'ai_prediction' ? (
-                        <>
-                          <option value="bullish">Bullish</option>
-                          <option value="bearish">Bearish</option>
-                        </>
-                      ) : (
-                        <>
-                          <option value="above">Above</option>
-                          <option value="below">Below</option>
-                        </>
-                      )}
-                    </select>
-                  </div>
-
-                  {formData.alert_type !== 'ai_prediction' && (
-                    <div>
-                      <label className="text-xs text-amber-400 font-mono mb-1 block">
-                        Threshold {formData.alert_type === 'price_change' && '(%)'}
-                      </label>
-                      <Input
-                        type="number"
-                        value={formData.threshold}
-                        onChange={(e) => setFormData({ ...formData, threshold: parseFloat(e.target.value) })}
-                        className="bg-black border-amber-500/30 text-white font-mono"
-                      />
-                    </div>
-                  )}
-
-                  {formData.alert_type === 'ai_prediction' && (
-                    <div>
-                      <label className="text-xs text-amber-400 font-mono mb-1 block">Min Confidence (%)</label>
-                      <Input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={formData.confidence_min}
-                        onChange={(e) => setFormData({ ...formData, confidence_min: parseFloat(e.target.value) })}
-                        className="bg-black border-amber-500/30 text-white font-mono"
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="text-xs text-amber-400 font-mono mb-1 block">Notification Type</label>
-                    <select
-                      value={formData.notification_type}
-                      onChange={(e) => setFormData({ ...formData, notification_type: e.target.value })}
-                      className="w-full bg-black border border-amber-500/30 rounded px-3 py-2 text-sm text-white font-mono"
-                    >
-                      <option value="in_app">In-App</option>
-                      <option value="push">Push (Coming Soon)</option>
-                    </select>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button type="submit" className="flex-1 bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 border border-amber-500/50">
-                      {editingAlert ? 'Update' : 'Create'} Alert
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => {
-                        setShowForm(false);
-                        setEditingAlert(null);
-                      }}
-                      className="text-slate-400"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
+    <Card>
+      <CardHeader label="Monitoring" title="Price alerts" icon={Bell} iconTone="text-amber-400" actions={<Badge tone="amber">{alerts.filter((a) => a.is_active).length} armed</Badge>} />
+      <form className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 border-b border-slate-800/70 p-3" onSubmit={(e) => { e.preventDefault(); if (!f.threshold) return; create.mutate({ user_email: user.email, alert_type: f.symbol === 'VIX' ? 'vix_level' : 'price_change', symbol: f.symbol, condition: f.condition, threshold: Number(f.threshold), is_active: true, notification_type: 'in_app' }); setF({ ...f, threshold: '' }); }}>
+        <Select className="h-8 py-0 text-xs" value={f.symbol} onChange={(e) => setF({ ...f, symbol: e.target.value, threshold: quotes[e.target.value]?.price.toFixed(2) })} options={SYMBOLS} />
+        <Select className="h-8 py-0 text-xs" value={f.condition} onChange={(e) => setF({ ...f, condition: e.target.value })} options={['above', 'below']} />
+        <Input className="h-8 text-xs" type="number" step="any" placeholder={quotes[f.symbol]?.price.toFixed(2)} value={f.threshold} onChange={(e) => setF({ ...f, threshold: e.target.value })} />
+        <Button size="icon" variant="primary" type="submit" aria-label="Add alert"><Plus className="h-3.5 w-3.5" /></Button>
+      </form>
+      {alerts.length === 0 ? <Empty icon={Bell} title="No alerts" /> : (
+        <div className="divide-y divide-slate-800/50">
+          {alerts.map((a) => {
+            const q = quotes[a.symbol];
+            const dist = q && a.threshold ? ((a.threshold - q.price) / q.price) * 100 : null;
+            return (
+              <div key={a.id} className="flex items-center gap-3 px-4 py-2.5">
+                {a.last_triggered ? <BellRing className="h-4 w-4 text-amber-400" /> : <Bell className={cn('h-4 w-4', a.is_active ? 'text-slate-300' : 'text-slate-600')} />}
+                <div className="flex-1 text-xs">
+                  <p className="text-slate-200"><span className="font-semibold">{a.symbol}</span> {a.condition} <span className="num">{a.threshold ?? `${a.confidence_min}% conf.`}</span></p>
+                  <p className="text-2xs text-slate-500">{a.alert_type.replace('_', ' ')}{dist != null && ` · ${dist >= 0 ? '+' : ''}${dist.toFixed(2)}% away`}{a.last_triggered && ' · triggered'}</p>
                 </div>
+                <Switch checked={a.is_active} onChange={(v) => { fired.current.delete(a.id); update.mutate({ id: a.id, data: { is_active: v, last_triggered: v ? null : a.last_triggered } }); }} />
+                <button onClick={() => remove.mutate(a.id)} className="text-slate-600 hover:text-rose-400" aria-label="Delete alert"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
-            </motion.form>
-          )}
-        </AnimatePresence>
-
-        {alerts.length === 0 ? (
-          <div className="text-center py-6 text-slate-500 text-xs font-mono">
-            No alerts configured
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {alerts.map((alert) => (
-              <motion.div
-                key={alert.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className={`p-3 rounded-lg border-2 transition-all ${
-                  alert.is_active
-                    ? 'bg-slate-950/50 border-amber-500/30'
-                    : 'bg-slate-950/20 border-slate-700/30 opacity-50'
-                }`}
-              >
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <Badge className="text-xs font-mono bg-amber-500/20 text-amber-400 border-amber-500/50">
-                        {getAlertTypeLabel(alert.alert_type)}
-                      </Badge>
-                      {alert.symbol && (
-                        <span className="text-sm font-bold text-white font-mono">{alert.symbol}</span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-400 font-mono">
-                      {alert.alert_type === 'ai_prediction' ? (
-                        <>AI {getConditionLabel(alert.condition)} prediction ≥{alert.confidence_min}% confidence</>
-                      ) : (
-                        <>{getConditionLabel(alert.condition)} {alert.threshold}{alert.alert_type === 'price_change' && '%'}</>
-                      )}
-                    </div>
-                    {alert.last_triggered && (
-                      <div className="text-xs text-emerald-400 font-mono mt-1">
-                        Last triggered: {new Date(alert.last_triggered).toLocaleString()}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => toggleActive(alert)}
-                      className={alert.is_active ? 'text-emerald-400' : 'text-slate-500'}
-                    >
-                      {alert.is_active ? <CheckCircle className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleEdit(alert)}
-                      className="text-blue-400"
-                    >
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => deleteMutation.mutate(alert.id)}
-                      className="text-rose-400"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </CardContent>
+            );
+          })}
+        </div>
+      )}
     </Card>
   );
 }

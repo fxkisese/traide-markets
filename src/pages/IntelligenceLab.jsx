@@ -1,204 +1,138 @@
-import React, { useState } from 'react';
-import { InvokeLLM } from '@/api/llm';
-import { useQuery } from '@tanstack/react-query';
-import IntelligenceFeed from '../components/market/IntelligenceFeed';
-import MarketToneBar from '../components/market/MarketToneBar';
-import EconomicCalendarWidget from '../components/market/EconomicCalendarWidget';
-import NarrativeEngine from '../components/market/NarrativeEngine';
-import MacroDriversPanel from '../components/intelligence/MacroDriversPanel';
-import CrossAssetPanel from '../components/intelligence/CrossAssetPanel';
-import {
-  Zap, Globe, Building2, Sunset, Sun, Activity
-} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell, ReferenceLine, Tooltip } from 'recharts';
+import { FlaskConical, Grid3x3, Compass, SlidersHorizontal, Layers, Sparkles } from 'lucide-react';
+import { Card, CardHeader, PageHeader, Badge, ScoreRing, ChartTooltip } from '../components/ui';
+import { generateHistory } from '../components/market/priceEngine';
+import { useLivePrices } from '../components/market/useLivePrice';
+import { NSE_STOCKS, SECTORS, SECTOR_COLORS } from '../components/nse/nseData';
+import { returns } from '../lib/indicators';
+import { cn, fmtPct, avg } from '../lib/utils';
 
-const FEED_MODULES = [
-  { id: 'breaking', label: 'Breaking', icon: Zap, color: 'text-rose-400', desc: 'Last 2 hours · Critical & High only' },
-  { id: 'macro', label: 'Macro Radar', icon: Globe, color: 'text-blue-400', desc: 'Policy, rates, FX, commodities' },
-  { id: 'corporate', label: 'Corporate', icon: Building2, color: 'text-purple-400', desc: 'Earnings, M&A, guidance' },
-  { id: 'morning', label: 'Morning Brief', icon: Sun, color: 'text-amber-400', desc: 'Pre-market setup & catalysts' },
-  { id: 'closing', label: 'Closing Wrap', icon: Sunset, color: 'text-indigo-400', desc: 'Daily themes & tomorrow watch' },
-];
+const MATRIX = ['SCOM', 'EQTY', 'KCB', 'EABL', 'KPLC', 'USDKES', 'BRENT', 'XAUUSD', 'US500', 'BTCUSD'];
 
-const USER_PROFILES = [
-  { id: 'forex', label: 'Forex' },
-  { id: 'stocks', label: 'Equities' },
-  { id: 'crypto', label: 'Crypto' },
-  { id: 'options', label: 'Options' },
-  { id: 'macro_investing', label: 'Macro' },
-];
+const corr = (a, b) => {
+  const n = Math.min(a.length, b.length);
+  const x = a.slice(-n), y = b.slice(-n);
+  const mx = avg(x), my = avg(y);
+  let num = 0, dx = 0, dy = 0;
+  for (let i = 0; i < n; i++) { num += (x[i] - mx) * (y[i] - my); dx += (x[i] - mx) ** 2; dy += (y[i] - my) ** 2; }
+  return num / Math.sqrt(dx * dy || 1);
+};
 
-export default function IntelligenceLabPage() {
-  const [activeModule, setActiveModule] = useState('breaking');
-  const [userProfile, setUserProfile] = useState('forex');
-  const [currentUser, setCurrentUser] = useState(null);
-  // User is available from useAuth() hook - no useEffect needed
+// Illustrative sensitivity of sectors to macro shocks (% move per 1 unit of shock).
+const SENS = {
+  Banking: { fx: -0.6, oil: -0.2, rate: 0.9 },
+  Telecommunication: { fx: -0.8, oil: -0.1, rate: -0.4 },
+  Manufacturing: { fx: -1.1, oil: -0.6, rate: -0.5 },
+  'Energy & Petroleum': { fx: -1.4, oil: -0.3, rate: -0.7 },
+  Insurance: { fx: -0.4, oil: -0.1, rate: 0.5 },
+  Construction: { fx: -0.9, oil: -0.5, rate: -0.8 },
+  Investment: { fx: -0.7, oil: -0.2, rate: -0.6 },
+  'Commercial & Services': { fx: -1.6, oil: -1.2, rate: -0.4 },
+};
 
-  const activeModuleData = FEED_MODULES.find(m => m.id === activeModule);
-  const ActiveIcon = activeModuleData?.icon;
+export default function IntelligenceLab() {
+  const quotes = useLivePrices();
+  const [shock, setShock] = useState({ fx: 3, oil: 10, rate: 0.5 });
+
+  const matrix = useMemo(() => {
+    const r = Object.fromEntries(MATRIX.map((t) => [t, returns(generateHistory(t).slice(-61).map((c) => c.close))]));
+    return MATRIX.map((a) => MATRIX.map((b) => corr(r[a], r[b])));
+  }, []);
+
+  const rs = useMemo(() => SECTORS.map((sec) => {
+    const ss = NSE_STOCKS.filter((s) => s.sector === sec);
+    const perf = (n) => avg(ss, (s) => { const h = generateHistory(s.ticker); return ((h.at(-1).close - h.at(-1 - n).close) / h.at(-1 - n).close) * 100; });
+    return { sector: sec, m1: perf(21), m3: perf(63), m6: perf(126) };
+  }).sort((a, b) => b.m3 - a.m3), []);
+
+  const riskOn = (quotes.US500.changePct + quotes.NAS100.changePct + quotes.BTCUSD.changePct / 3) / 3 - quotes.VIX.changePct / 8 - quotes.XAUUSD.changePct / 4;
+  const regime = Math.max(5, Math.min(95, 50 + riskOn * 25));
+
+  const impact = SECTORS.map((s) => ({ sector: s, impact: SENS[s].fx * shock.fx * 0.5 + SENS[s].oil * shock.oil * 0.08 + SENS[s].rate * shock.rate * 2 })).sort((a, b) => b.impact - a.impact);
+
+  const cellColor = (v) => v >= 0 ? `rgba(16,185,129,${Math.abs(v) * 0.75})` : `rgba(244,63,94,${Math.abs(v) * 0.75})`;
 
   return (
     <div className="space-y-4">
-      {/* Page Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[9px] text-slate-700 uppercase tracking-[0.2em] mb-0.5">Traide Markets · Intelligence</p>
-          <h1 className="text-xl font-bold text-white tracking-tight">Market Intelligence Engine</h1>
-          <p className="text-[10px] text-slate-600 mt-1">Institutional-grade financial news intelligence · Bloomberg-standard coverage</p>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Profile selector */}
-          <div className="flex items-center gap-1">
-            <span className="text-[8px] text-slate-700 uppercase tracking-widest mr-1">Focus:</span>
-            {USER_PROFILES.map(p => (
-              <button key={p.id} onClick={() => setUserProfile(p.id)}
-                className={`px-2 py-1 text-[8px] border rounded-sm transition-all font-mono ${
-                  userProfile === p.id ? 'border-slate-600 text-slate-200 bg-slate-800/40' : 'border-slate-800 text-slate-700 hover:text-slate-500'
-                }`}>
-                {p.label}
-              </button>
+      <PageHeader icon={FlaskConical} eyebrow="Intelligence" title="Intelligence Lab" subtitle="Macro drivers, cross-asset relationships, regime detection and scenario testing" tone="purple" />
+
+      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+        <Card>
+          <CardHeader label="60-day daily returns" title="Cross-asset correlation matrix" icon={Grid3x3} iconTone="text-purple-400" />
+          <div className="overflow-x-auto p-4">
+            <div className="grid min-w-[560px] gap-0.5" style={{ gridTemplateColumns: `64px repeat(${MATRIX.length}, 1fr)` }}>
+              <div />
+              {MATRIX.map((t) => <p key={t} className="pb-1 text-center text-xxs font-semibold text-slate-500">{t}</p>)}
+              {MATRIX.map((a, i) => [
+                <p key={a} className="flex items-center text-xxs font-semibold text-slate-400">{a}</p>,
+                ...MATRIX.map((b, j) => (
+                  <div key={a + b} title={`${a} / ${b}: ${matrix[i][j].toFixed(2)}`} className="grid aspect-square place-items-center rounded-[3px] transition hover:ring-1 hover:ring-slate-200/40" style={{ background: i === j ? '#e5e5e5' : cellColor(matrix[i][j]) }}>
+                    <span className="num text-xxs text-slate-50/80">{i === j ? '' : matrix[i][j].toFixed(1)}</span>
+                  </div>
+                )),
+              ])}
+            </div>
+            <div className="mt-3 flex items-center justify-center gap-2 text-2xs text-slate-500"><span>−1</span><span className="h-2 w-40 rounded-full bg-gradient-to-r from-rose-500 via-slate-800 to-emerald-500" /><span>+1</span></div>
+            <p className="mt-2 text-center text-2xs text-slate-600">Computed on simulated series. Low cross-correlation means diversification benefit.</p>
+          </div>
+        </Card>
+        <Card className="flex flex-col items-center p-5 text-center">
+          <Compass className="h-5 w-5 text-cyan-400" />
+          <p className="label mt-2">Global risk regime</p>
+          <div className="mt-4"><ScoreRing value={regime} size={150} label={regime > 60 ? 'Risk-on' : regime < 40 ? 'Risk-off' : 'Mixed'} tone={regime > 60 ? '#10b981' : regime < 40 ? '#f43f5e' : '#f59e0b'} /></div>
+          <div className="mt-4 w-full space-y-1.5 text-left text-xs">
+            {[['US500', quotes.US500.changePct], ['NAS100', quotes.NAS100.changePct], ['VIX', quotes.VIX.changePct], ['Gold', quotes.XAUUSD.changePct], ['BTC', quotes.BTCUSD.changePct]].map(([l, v]) => (
+              <div key={l} className="flex justify-between"><span className="text-slate-500">{l}</span><span className={cn('num', v >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{fmtPct(v)}</span></div>
             ))}
           </div>
-        </div>
+          <p className="mt-4 text-2xs leading-relaxed text-slate-500">Risk-on regimes historically favour frontier-market inflows. Risk-off regimes favour the dollar and gold.</p>
+        </Card>
       </div>
 
-      {/* Market Tone Bar */}
-      <MarketToneBar />
-
-      {/* Module Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pb-1">
-        {FEED_MODULES.map(m => {
-          const Icon = m.icon;
-          const isActive = activeModule === m.id;
-          return (
-            <button key={m.id} onClick={() => setActiveModule(m.id)}
-              className={`flex items-center gap-2 px-3.5 py-2.5 border rounded-sm transition-all flex-shrink-0 ${
-                isActive
-                  ? 'border-slate-600 bg-slate-800/40 text-white'
-                  : 'border-slate-800/60 text-slate-600 hover:text-slate-400 hover:border-slate-700/60'
-              }`}>
-              <Icon className={`w-3 h-3 ${isActive ? m.color : 'text-slate-700'}`} />
-              <span className="text-[10px] font-medium">{m.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Main Layout: Feed + Sidebar */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-
-        {/* Intelligence Feed — 2 cols */}
-        <div className="xl:col-span-2">
-          <div className="bg-[#080c12] border border-slate-800/60 rounded-sm p-4" style={{ minHeight: '70vh' }}>
-            <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-800/60">
-              {ActiveIcon && <ActiveIcon className={`w-3.5 h-3.5 ${activeModuleData?.color}`} />}
-              <div>
-                <div className="text-[11px] font-semibold text-white">{activeModuleData?.label}</div>
-                <div className="text-[8px] text-slate-700">{activeModuleData?.desc}</div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader label="What-if" title="Kenya macro scenario simulator" icon={SlidersHorizontal} iconTone="text-amber-400" actions={<Badge tone="slate">illustrative model</Badge>} />
+          <div className="grid gap-4 p-4 sm:grid-cols-3">
+            {[['fx', 'KES depreciation', '%', -5, 15, 0.5], ['oil', 'Oil price shock', '%', -30, 40, 1], ['rate', 'CBK rate change', 'pp', -2, 2, 0.25]].map(([k, l, u, mn, mx, st]) => (
+              <div key={k}>
+                <div className="mb-1.5 flex justify-between text-xs"><span className="text-slate-400">{l}</span><span className="num font-semibold text-slate-50">{shock[k] > 0 ? '+' : ''}{shock[k]}{u}</span></div>
+                <input type="range" min={mn} max={mx} step={st} value={shock[k]} onChange={(e) => setShock({ ...shock, [k]: Number(e.target.value) })} className="w-full accent-amber-500" />
               </div>
-            </div>
-            <IntelligenceFeed
-              feedModule={activeModule}
-              userProfile={userProfile}
-              maxStories={10}
-            />
+            ))}
           </div>
-        </div>
-
-        {/* Right Sidebar — 1 col */}
-        <div className="space-y-4">
-
-          {/* Economic Calendar */}
-          <div style={{ height: '420px' }}>
-            <EconomicCalendarWidget />
+          <div className="h-[260px] px-3 pb-3">
+            <ResponsiveContainer>
+              <BarChart data={impact} layout="vertical" margin={{ left: 10, right: 20 }}>
+                <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={(v) => `${v.toFixed(1)}%`} />
+                <YAxis type="category" dataKey="sector" tickLine={false} axisLine={false} width={130} />
+                <ReferenceLine x={0} stroke="#8b8b8b" />
+                <Tooltip content={<ChartTooltip formatter={(v) => fmtPct(v)} />} />
+                <Bar dataKey="impact" name="Est. impact" radius={[0, 4, 4, 0]} barSize={14}>{impact.map((d) => <Cell key={d.sector} fill={d.impact >= 0 ? '#10b981' : '#f43f5e'} />)}</Bar>
+              </BarChart>
+            </ResponsiveContainer>
           </div>
+          <p className="flex gap-2 border-t border-slate-800/70 px-4 py-3 text-xs text-slate-400"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-400" />Best positioned: <span className="text-emerald-400">{impact[0].sector}</span>. Most exposed: <span className="text-rose-400">{impact.at(-1).sector}</span>. Banks tend to benefit from higher rates via margins. Importers and FX-indebted utilities suffer most from a weaker shilling.</p>
+        </Card>
 
-          {/* Narrative Engine */}
-          <NarrativeEngine />
-
-          {/* Macro Drivers */}
-          <MacroDriversPanel />
-
-          {/* Cross-Asset Dynamics */}
-          <CrossAssetPanel />
-
-          {/* Market Impact Ranking */}
-          <MarketImpactPanel userProfile={userProfile} />
-        </div>
+        <Card>
+          <CardHeader label="Rotation" title="Sector relative strength" icon={Layers} />
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead><tr className="label border-b border-slate-800/70 text-left">{['Sector', '1M', '3M', '6M', 'Trend'].map((h) => <th key={h} className="px-4 py-2.5 font-semibold">{h}</th>)}</tr></thead>
+              <tbody>
+                {rs.map((r, i) => (
+                  <tr key={r.sector} className="border-b border-slate-800/40">
+                    <td className="px-4 py-2.5"><div className="flex items-center gap-2"><span className="num w-4 text-slate-600">{i + 1}</span><span className="h-2 w-2 rounded-sm" style={{ background: SECTOR_COLORS[r.sector] }} /><span className="text-slate-200">{r.sector}</span></div></td>
+                    {['m1', 'm3', 'm6'].map((k) => <td key={k} className="px-4 py-2.5"><span className={cn('num rounded px-1.5 py-0.5 text-2xs font-semibold', r[k] >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400')}>{fmtPct(r[k], 1)}</span></td>)}
+                    <td className="px-4 py-2.5"><Badge tone={r.m1 > r.m3 / 3 ? 'emerald' : 'rose'}>{r.m1 > r.m3 / 3 ? 'accelerating' : 'fading'}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       </div>
-    </div>
-  );
-}
-
-// ─── Market Impact Panel ──────────────────────────────────────────────────────
-
-function MarketImpactPanel({ userProfile }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['market-impact-ranking', userProfile],
-    queryFn: async () => {
-      const res = await InvokeLLM({
-        prompt: `You are a senior market intelligence analyst. Current UTC: ${new Date().toISOString()}
-
-Provide the top 5 highest market-impact stories RIGHT NOW ranked by market breadth and price impact.
-User profile: ${userProfile}
-
-For each story: a short title, the single most affected asset ticker, directional bias, impact score 1-10, and a 1-line rationale.
-Be specific and data-driven. Use real events.`,
-        add_context_from_internet: true,
-        response_json_schema: {
-          type: 'object',
-          properties: {
-            top_stories: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  rank: { type: 'number' },
-                  title: { type: 'string' },
-                  lead_asset: { type: 'string' },
-                  direction: { type: 'string', enum: ['Bullish', 'Bearish', 'Neutral'] },
-                  impact_score: { type: 'number' },
-                  rationale: { type: 'string' },
-                }
-              }
-            }
-          }
-        }
-      });
-      return res;
-    },
-    refetchInterval: 10 * 60 * 1000,
-    staleTime: 9 * 60 * 1000,
-  });
-
-  const stories = data?.top_stories || [];
-
-  return (
-    <div className="p-4 bg-[#080c12] border border-slate-800/60 rounded-sm">
-      <div className="flex items-center gap-2 mb-3">
-        <Activity className="w-3.5 h-3.5 text-slate-600" />
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest font-semibold">Impact Ranking</span>
-      </div>
-
-      {isLoading ? (
-        <div className="text-[8px] text-slate-800 animate-pulse py-3 text-center">Ranking stories…</div>
-      ) : (
-        <div className="space-y-2">
-          {stories.map((s, i) => (
-            <div key={i} className="flex items-start gap-2.5 p-2.5 bg-slate-900/40 border border-slate-800/40 rounded-sm">
-              <span className="text-[10px] font-mono font-bold text-slate-700 w-4 flex-shrink-0">{s.rank}</span>
-              <div className="flex-1 min-w-0">
-                <div className="text-[10px] font-semibold text-slate-300 leading-snug mb-1">{s.title}</div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[8px] font-mono bg-blue-950/30 text-blue-400 px-1.5 py-0.5 rounded-sm border border-blue-800/30">{s.lead_asset}</span>
-                  <span className={`text-[8px] font-mono ${s.direction === 'Bullish' ? 'text-emerald-400' : s.direction === 'Bearish' ? 'text-rose-400' : 'text-slate-500'}`}>{s.direction}</span>
-                  <span className="text-[8px] font-mono text-slate-700 ml-auto">Score: {s.impact_score}/10</span>
-                </div>
-                <p className="text-[8px] text-slate-600 mt-1 leading-relaxed">{s.rationale}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

@@ -1,10 +1,6 @@
 node_modules
-.env
-.dist
-build
+dist
 .vite
-.vercel
-.DS_Store
 *.log
-coverage
-.supabase
+.env
+.env.local

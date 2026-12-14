@@ -1,111 +1,89 @@
-import React, { useState } from 'react';
-import { entities } from '@/api/entities';
-import { useQuery } from '@tanstack/react-query';
-import MarketScanner from '../components/MarketScannerOS';
-import TradeCoach from '../components/TradeCoachOS';
-import PsychologyAnalyzer from '../components/PsychologyAnalyzerOS';
-import StrategyDetector from '../components/StrategyDetectorOS';
-import WeeklyReport from '../components/WeeklyReportOS';
-import SkillIndex from '../components/SkillIndexOS';
-import {
-  Radar, Zap, Brain, FileText, Trophy,
-  Activity, TrendingUp
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Boxes, Plus, X, ChevronLeft, ChevronRight, Save, LayoutTemplate, Maximize2, Minimize2 } from 'lucide-react';
+import { Card, PageHeader, Button, Select, Dialog, Input, Badge } from '../components/ui';
+import { PANELS } from '../components/dashboard/panelRegistry';
+import { useEntityList, useEntityMutations } from '../lib/hooks';
+import { useAuth } from '../lib/AuthContext';
+import { cn } from '../lib/utils';
 
-const TABS = [
-  { id: 'scanner',    label: 'Market Scanner',     icon: Radar,       color: 'text-emerald-400', border: 'border-emerald-500/40', bg: 'bg-emerald-950/20' },
-  { id: 'coach',      label: 'Trade Coach',         icon: Zap,         color: 'text-blue-400',    border: 'border-blue-500/40',    bg: 'bg-blue-950/20' },
-  { id: 'psychology', label: 'Psychology',          icon: Brain,       color: 'text-purple-400',  border: 'border-purple-500/40',  bg: 'bg-purple-950/20' },
-  { id: 'strategy',   label: 'Strategy Detector',  icon: TrendingUp,  color: 'text-amber-400',   border: 'border-amber-500/40',   bg: 'bg-amber-950/20' },
-  { id: 'report',     label: 'Weekly Report',       icon: FileText,    color: 'text-cyan-400',    border: 'border-cyan-500/40',    bg: 'bg-cyan-950/20' },
-  { id: 'skill',      label: 'Skill Index',         icon: Trophy,      color: 'text-rose-400',    border: 'border-rose-500/40',    bg: 'bg-rose-950/20' },
-];
+function PanelWrapper({ id, wide, onRemove, onMove, onToggleWide, first, last }) {
+  const P = PANELS[id];
+  if (!P) return null;
+  return (
+    <Card className={cn('group flex flex-col', wide && 'md:col-span-2')}>
+      <div className="flex items-center gap-2 border-b border-slate-800/70 px-4 py-2.5">
+        <P.icon className={cn('h-3.5 w-3.5', P.tone)} />
+        <p className="text-xs font-semibold text-slate-200">{P.title}</p>
+        <div className="ml-auto flex items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+          <button disabled={first} onClick={() => onMove(-1)} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50 disabled:opacity-30" aria-label="Move left"><ChevronLeft className="h-3.5 w-3.5" /></button>
+          <button disabled={last} onClick={() => onMove(1)} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50 disabled:opacity-30" aria-label="Move right"><ChevronRight className="h-3.5 w-3.5" /></button>
+          <button onClick={onToggleWide} className="hidden rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50 md:block" aria-label="Toggle width">{wide ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}</button>
+          <button onClick={onRemove} className="rounded p-1 text-slate-500 hover:bg-rose-500/20 hover:text-rose-400" aria-label="Remove panel"><X className="h-3.5 w-3.5" /></button>
+        </div>
+      </div>
+      <div className="flex-1 p-4"><P.C /></div>
+    </Card>
+  );
+}
 
-export default function TradingOSPage() {
-  const [activeTab, setActiveTab] = useState('scanner');
-  const [currentUser, setCurrentUser] = useState(null);
-  // User is available from useAuth() hook - no useEffect needed
+export default function TradingOS() {
+  const { user } = useAuth();
+  const { data: layouts = [] } = useEntityList('DashboardLayout');
+  const { create, update } = useEntityMutations('DashboardLayout', { successMsg: { create: 'Layout created', update: 'Layout saved' } });
+  const [activeId, setActiveId] = useState(null);
+  const [panels, setPanels] = useState([]);
+  const [wide, setWide] = useState({});
+  const [drawer, setDrawer] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const active = layouts.find((l) => l.id === activeId) || layouts.find((l) => l.is_default) || layouts[0];
 
-  const { data: accounts = [] } = useQuery({
-    queryKey: ['os-accounts', currentUser?.email],
-    queryFn: () => entities.Account.filter({ user_id: currentUser.id }),
-    enabled: !!currentUser?.email,
-    initialData: []
-  });
+  useEffect(() => { if (active) { setActiveId(active.id); setPanels(active.panels.map((p) => (typeof p === 'string' ? p : p.id))); setWide(Object.fromEntries(active.panels.filter((p) => p.wide).map((p) => [p.id, true]))); setDirty(false); } }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { data: trades = [] } = useQuery({
-    queryKey: ['os-trades', currentUser?.email, accounts.map(a => a.id).join(',')],
-    queryFn: async () => {
-      const t = await entities.Trade.list('-created_date');
-      return t.filter(tr => accounts.some(a => a.id === tr.account_id));
-    },
-    enabled: !!currentUser?.email && accounts.length > 0,
-    initialData: []
-  });
-
-  const closedTrades = trades.filter(t => t.status === 'closed');
-  const activeTab_ = TABS.find(t => t.id === activeTab);
+  const change = (next) => { setPanels(next); setDirty(true); };
+  const move = (i, d) => { const n = [...panels]; [n[i], n[i + d]] = [n[i + d], n[i]]; change(n); };
+  const save = () => { update.mutate({ id: active.id, data: { panels: panels.map((id) => (wide[id] ? { id, wide: true } : id)) } }); setDirty(false); };
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <p className="text-[9px] text-slate-700 uppercase tracking-[0.2em] mb-0.5">Traide Markets · AI Operating System</p>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Activity className="w-4 h-4 text-blue-400" />
-            Trading OS
-          </h1>
-          <p className="text-[10px] text-slate-600 mt-1 font-mono">
-            {closedTrades.length} trades · {accounts.length} accounts · AI-powered intelligence layer
-          </p>
-        </div>
-        {/* System status pills */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {[
-            { label: 'Market Intelligence', dot: 'bg-emerald-500' },
-            { label: 'Trade Engine', dot: 'bg-blue-500' },
-            { label: 'Behavioral AI', dot: 'bg-purple-500' },
-          ].map(s => (
-            <div key={s.label} className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-900 border border-slate-800 rounded-sm">
-              <div className={`w-1.5 h-1.5 rounded-full ${s.dot} animate-pulse`} />
-              <span className="text-[9px] text-slate-500 uppercase tracking-widest">{s.label}</span>
-            </div>
-          ))}
-        </div>
+    <div className="space-y-4">
+      <PageHeader icon={Boxes} eyebrow="Intelligence" title="Trading OS" subtitle="Compose your own command surface from modular panels" tone="blue"
+        actions={<>
+          <Select className="w-44" value={active?.id ?? ''} onChange={(e) => setActiveId(e.target.value)} options={layouts.map((l) => ({ value: l.id, label: l.name }))} />
+          <Button icon={Plus} onClick={() => setDrawer(true)}>Add panel</Button>
+          <Button variant={dirty ? 'primary' : 'secondary'} icon={Save} disabled={!dirty} onClick={save}>Save</Button>
+        </>} />
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {panels.map((id, i) => (
+          <PanelWrapper key={id} id={id} wide={wide[id]} first={i === 0} last={i === panels.length - 1}
+            onRemove={() => change(panels.filter((p) => p !== id))} onMove={(d) => move(i, d)} onToggleWide={() => { setWide((w) => ({ ...w, [id]: !w[id] })); setDirty(true); }} />
+        ))}
+        <button onClick={() => setDrawer(true)} className="flex min-h-[180px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-800 text-xs text-slate-500 transition hover:border-blue-500/40 hover:bg-blue-500/[.03] hover:text-slate-300">
+          <Plus className="h-5 w-5" />Add panel
+        </button>
       </div>
 
-      {/* Tab Navigation */}
-      <div className="flex gap-1.5 flex-wrap border-b border-slate-800/60 pb-0">
-        {TABS.map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-1.5 px-3 py-2 text-[10px] uppercase tracking-widest border-b-2 -mb-px transition-all ${
-                isActive
-                  ? `border-current ${tab.color}`
-                  : 'border-transparent text-slate-600 hover:text-slate-400'
-              }`}
-            >
-              <Icon className="w-3 h-3" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab Content */}
-      <div>
-        {activeTab === 'scanner'    && <MarketScanner trades={closedTrades} accounts={accounts} />}
-        {activeTab === 'coach'      && <TradeCoach trades={closedTrades} accounts={accounts} />}
-        {activeTab === 'psychology' && <PsychologyAnalyzer trades={trades} />}
-        {activeTab === 'strategy'   && <StrategyDetector trades={closedTrades} />}
-        {activeTab === 'report'     && <WeeklyReport trades={closedTrades} accounts={accounts} />}
-        {activeTab === 'skill'      && <SkillIndex trades={closedTrades} accounts={accounts} />}
-      </div>
+      <Dialog open={drawer} onClose={() => setDrawer(false)} size="lg" icon={LayoutTemplate} title="Panel library" subtitle="Click to add. Hover a panel to reorder, resize or remove it.">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {Object.entries(PANELS).map(([id, P]) => {
+            const on = panels.includes(id);
+            return (
+              <button key={id} disabled={on} onClick={() => change([...panels, id])} className={cn('flex items-center gap-3 rounded-xl border p-3 text-left transition', on ? 'border-slate-800 opacity-40' : 'border-slate-800 hover:border-blue-500/40 hover:bg-blue-500/5')}>
+                <span className="grid h-9 w-9 place-items-center rounded-lg border border-slate-800 bg-slate-900"><P.icon className={cn('h-4 w-4', P.tone)} /></span>
+                <span className="flex-1 text-[13px] font-medium text-slate-200">{P.title}</span>
+                {on ? <Badge tone="slate">added</Badge> : <Plus className="h-4 w-4 text-slate-500" />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-5 border-t border-slate-800 pt-4">
+          <p className="label mb-2">New layout</p>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!newName.trim()) return; create.mutate({ user_email: user.email, name: newName.trim(), panels: ['session', 'pnl', 'watchlist'], is_default: false }, { onSuccess: (l) => { setActiveId(l.id); setDrawer(false); } }); setNewName(''); }}>
+            <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Morning prep" />
+            <Button type="submit" variant="primary">Create</Button>
+          </form>
+        </div>
+      </Dialog>
     </div>
   );
 }

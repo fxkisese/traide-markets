@@ -1,201 +1,69 @@
-import React, { useState } from 'react';
-import { entities } from '@/api/entities';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { AlertTriangle, CheckCircle2, EyeOff, Trash2 } from 'lucide-react';
-import { format } from 'date-fns';
+import { useState } from 'react';
+import { Flag, CheckCircle2, Trash2, Eye, ShieldAlert, Clock, Sparkles } from 'lucide-react';
+import { Card, CardHeader, PageHeader, Badge, Button, Tabs, Empty, Stat, Avatar } from '../components/ui';
+import { useEntityList, useEntityMutations } from '../lib/hooks';
+import { useAuth } from '../lib/AuthContext';
+import { authorOf } from '../components/social/SocialPostCard';
+import { cn, timeAgo } from '../lib/utils';
 
-export default function ModerationPage() {
-  const [currentUser, setCurrentUser] = useState(null);
-  const queryClient = useQueryClient();
-  // User is available from useAuth() hook - no useEffect needed
+const REASON = { spam: 'amber', harassment: 'rose', inappropriate: 'rose', misleading: 'purple', other: 'slate' };
 
-  const { data: reports = [] } = useQuery({
-    queryKey: ['reports'],
-    queryFn: () => entities.Report.list('-created_date'),
-    initialData: []
-  });
-
-  const { data: posts = [] } = useQuery({
-    queryKey: ['posts'],
-    queryFn: () => entities.Post.list('-created_date'),
-    initialData: []
-  });
-
-  const { data: users = [] } = useQuery({
-    queryKey: ['users'],
-    queryFn: () => entities.User.list(),
-    initialData: []
-  });
-
-  const resolveReportMutation = useMutation({
-    mutationFn: async ({ reportId, action }) => {
-      await entities.Report.update(reportId, { status: 'resolved' });
-      if (action === 'hide') {
-        const report = reports.find(r => r.id === reportId);
-        await entities.Post.update(report.post_id, { is_hidden: true });
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['reports'] });
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-    }
-  });
-
-  const deletePostMutation = useMutation({
-    mutationFn: async (postId) => {
-      await entities.Post.delete(postId);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-      queryClient.invalidateQueries({ queryKey: ['reports'] });
-    }
-  });
-
-  const pendingReports = reports.filter(r => r.status === 'pending');
-
-  if (currentUser?.role !== 'admin') {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Card className="bg-slate-900 border-slate-800">
-          <CardContent className="p-12 text-center">
-            <AlertTriangle className="w-16 h-16 text-orange-400 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-white mb-2">Access Denied</h3>
-            <p className="text-slate-400">Only administrators can access the moderation panel.</p>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+export default function Moderation() {
+  const { user } = useAuth();
+  const { data: reports = [] } = useEntityList('Report');
+  const { data: posts = [] } = useEntityList('SocialPost');
+  const rm = useEntityMutations('Report', { successMsg: { update: 'Report updated' } });
+  const pm = useEntityMutations('SocialPost', { successMsg: { delete: 'Post removed' } });
+  const [tab, setTab] = useState('pending');
+  const postMap = Object.fromEntries(posts.map((p) => [p.id, p]));
+  const list = reports.filter((r) => r.status === tab);
+  const flagged = posts.filter((p) => p.ai_labels?.includes('hype-warning'));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-4xl font-bold text-white mb-2">Content Moderation</h1>
-        <p className="text-slate-400">Review and manage reported content</p>
+    <div className="space-y-4">
+      <PageHeader icon={Flag} eyebrow="Admin" title="Moderation" subtitle="Keep the community trustworthy: review reports and AI flags" tone="rose" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Pending" value={reports.filter((r) => r.status === 'pending').length} icon={Clock} tone="amber" />
+        <Stat label="Reviewed" value={reports.filter((r) => r.status === 'reviewed').length} icon={Eye} tone="blue" />
+        <Stat label="Resolved" value={reports.filter((r) => r.status === 'resolved').length} icon={CheckCircle2} tone="emerald" />
+        <Stat label="AI hype flags" value={flagged.length} icon={Sparkles} tone="purple" />
       </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-4">
-        <Card className="bg-slate-900 border-slate-800">
-          <CardContent className="p-4">
-            <div className="text-xs text-slate-400 mb-1">Pending Reports</div>
-            <div className="text-2xl font-bold text-orange-400">{pendingReports.length}</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-slate-900 border-slate-800">
-          <CardContent className="p-4">
-            <div className="text-xs text-slate-400 mb-1">Total Reports</div>
-            <div className="text-2xl font-bold text-white">{reports.length}</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-slate-900 border-slate-800">
-          <CardContent className="p-4">
-            <div className="text-xs text-slate-400 mb-1">Hidden Posts</div>
-            <div className="text-2xl font-bold text-rose-400">
-              {posts.filter(p => p.is_hidden).length}
-            </div>
-          </CardContent>
-        </Card>
+      <Tabs value={tab} onChange={setTab} tabs={['pending', 'reviewed', 'resolved'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1), count: reports.filter((r) => r.status === s).length }))} />
+      <div className="space-y-3">
+        {list.length === 0 && <Card><Empty icon={CheckCircle2} title="Queue clear" body="No reports in this state." /></Card>}
+        {list.map((r) => {
+          const p = postMap[r.post_id];
+          const a = p ? authorOf(p.user_email, user) : null;
+          const reporter = authorOf(r.reporter_email, user);
+          return (
+            <Card key={r.id} className="p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-rose-400" />
+                <Badge tone={REASON[r.reason]}>{r.reason}</Badge>
+                <span className="text-xs text-slate-500">reported by {reporter.full_name} · {timeAgo(r.created_date)} ago</span>
+              </div>
+              {r.details && <p className="mt-2 text-xs italic text-slate-400">“{r.details}”</p>}
+              {p ? (
+                <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                  <div className="flex items-center gap-2"><Avatar name={a.full_name} size={24} gradient={a.color} /><span className="text-xs font-semibold text-slate-200">{a.full_name}</span><span className="text-2xs text-slate-500">@{a.username}</span></div>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-300">{p.content}</p>
+                </div>
+              ) : <p className="mt-3 text-xs text-slate-500">Post already removed.</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {r.status === 'pending' && <Button size="sm" variant="subtle" icon={Eye} onClick={() => rm.update.mutate({ id: r.id, data: { status: 'reviewed' } })}>Mark reviewed</Button>}
+                {r.status !== 'resolved' && <Button size="sm" variant="success" icon={CheckCircle2} onClick={() => rm.update.mutate({ id: r.id, data: { status: 'resolved' } })}>Dismiss & resolve</Button>}
+                {p && <Button size="sm" variant="danger" icon={Trash2} onClick={() => { if (confirm('Remove this post for everyone?')) { pm.remove.mutate(p.id); rm.update.mutate({ id: r.id, data: { status: 'resolved' } }); } }}>Remove post</Button>}
+              </div>
+            </Card>
+          );
+        })}
       </div>
-
-      {/* Pending Reports */}
-      <Card className="bg-slate-900 border-slate-800">
-        <CardHeader className="border-b border-slate-800">
-          <CardTitle className="text-white">Pending Reports</CardTitle>
-        </CardHeader>
-        <CardContent className="p-6">
-          {pendingReports.length === 0 ? (
-            <div className="text-center py-8 text-slate-500">
-              No pending reports. All caught up!
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {pendingReports.map(report => {
-                const post = posts.find(p => p.id === report.post_id);
-                const reporter = users.find(u => u.email === report.reporter_email);
-                const postAuthor = users.find(u => u.email === post?.user_email);
-
-                if (!post) return null;
-
-                return (
-                  <div key={report.id} className="p-4 bg-slate-800/50 rounded-lg border border-slate-700">
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <Badge variant="destructive" className="mb-2">
-                          {report.reason}
-                        </Badge>
-                        <div className="text-xs text-slate-400">
-                          Reported by {reporter?.username || reporter?.full_name || 'User'} on{' '}
-                          {format(new Date(report.created_date), 'MMM d, yyyy')}
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => resolveReportMutation.mutate({ reportId: report.id, action: 'dismiss' })}
-                        >
-                          <CheckCircle2 className="w-4 h-4 mr-1" />
-                          Dismiss
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => resolveReportMutation.mutate({ reportId: report.id, action: 'hide' })}
-                        >
-                          <EyeOff className="w-4 h-4 mr-1" />
-                          Hide Post
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => {
-                            if (confirm('Delete this post permanently?')) {
-                              deletePostMutation.mutate(post.id);
-                            }
-                          }}
-                        >
-                          <Trash2 className="w-4 h-4 mr-1" />
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-
-                    {report.details && (
-                      <div className="mb-3 p-3 bg-slate-900/50 rounded text-sm text-slate-300">
-                        <div className="text-xs text-slate-500 mb-1">Report Details:</div>
-                        {report.details}
-                      </div>
-                    )}
-
-                    <div className="p-3 bg-slate-900/50 rounded">
-                      <div className="text-xs text-slate-500 mb-2">
-                        Posted by {postAuthor?.username || postAuthor?.full_name || 'User'}
-                      </div>
-                      <p className="text-sm text-slate-200">{post.content}</p>
-                      {post.images?.length > 0 && (
-                        <div className="flex gap-2 mt-2">
-                          {post.images.map((url, idx) => (
-                            <img
-                              key={idx}
-                              src={url}
-                              alt="Post"
-                              className="w-20 h-20 object-cover rounded"
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {flagged.length > 0 && (
+        <Card>
+          <CardHeader label="AI moderation" title="Posts flagged for hype language" icon={Sparkles} iconTone="text-purple-400" />
+          <div className="divide-y divide-slate-800/50">{flagged.map((p) => <div key={p.id} className={cn('px-4 py-3 text-xs text-slate-300')}>{p.content}</div>)}</div>
+        </Card>
+      )}
     </div>
   );
 }

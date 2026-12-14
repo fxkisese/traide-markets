@@ -1,282 +1,134 @@
-import React, { useState } from 'react';
-import { entities } from '@/api/entities';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Heart, MessageCircle, Repeat2, Bookmark, Share2, MoreHorizontal } from 'lucide-react';
-import { toast } from 'sonner';
-import CreatePostModal from './CreatePostModal';
+import { useState } from 'react';
+import { Heart, MessageCircle, Repeat2, Bookmark, Flag, BadgeCheck, Eye, Target, ShieldAlert, TrendingUp, Send, Sparkles } from 'lucide-react';
+import { Avatar, Badge, Button, Input, Dialog, Select, Textarea } from '../ui';
+import { useEntityList, useEntityMutations } from '../../lib/hooks';
+import { useAuth } from '../../lib/AuthContext';
+import { USER_BY_EMAIL } from '../../api/communityUsers';
+import { base44 } from '../../api/base44Client';
+import { useToast } from '../ui/toast';
+import { cn, timeAgo, fmtKES } from '../../lib/utils';
 
-export default function SocialPostCard({ post, currentUser, allUsers }) {
+const TYPE = { trade_idea: ['blue', 'Trade idea'], trade_execution: ['emerald', 'Execution'], trade_review: ['purple', 'Review'], normal: ['slate', 'Post'] };
+
+export function authorOf(email, me) {
+  if (email === me?.email) return { full_name: me.full_name, username: me.username, color: 'from-emerald-500 to-blue-600', verified: false };
+  return USER_BY_EMAIL[email] || { full_name: email?.split('@')[0], username: email?.split('@')[0], color: 'from-slate-500 to-slate-700' };
+}
+
+export default function SocialPostCard({ post }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const a = authorOf(post.user_email, user);
+  const { data: likes = [] } = useEntityList('SocialLike');
+  const { data: marks = [] } = useEntityList('SocialBookmark');
+  const { data: comments = [] } = useEntityList('SocialComment', { filter: { post_id: post.id }, sort: 'created_date' });
+  const likeM = useEntityMutations('SocialLike');
+  const markM = useEntityMutations('SocialBookmark');
+  const postM = useEntityMutations('SocialPost');
+  const commentM = useEntityMutations('SocialComment');
   const [showComments, setShowComments] = useState(false);
-  const [showRepost, setShowRepost] = useState(false);
-  const queryClient = useQueryClient();
+  const [text, setText] = useState('');
+  const [reportOpen, setReportOpen] = useState(false);
+  const [report, setReport] = useState({ reason: 'spam', details: '' });
 
-  const author = allUsers?.find(u => u.email === post.user_email);
-  const originalPost = post.is_repost ? null : null; // Would fetch if needed
+  const myLike = likes.find((l) => l.post_id === post.id);
+  const myMark = marks.find((m) => m.post_id === post.id);
+  const td = post.trade_data;
 
-  const { data: isLiked } = useQuery({
-    queryKey: ['is-liked', post.id, currentUser?.email],
-    queryFn: async () => {
-      const likes = await entities.SocialLike.filter({
-        user_email: currentUser.email,
-        post_id: post.id
-      });
-      return likes.length > 0;
-    },
-    enabled: !!currentUser
-  });
-
-  const { data: isBookmarked } = useQuery({
-    queryKey: ['is-bookmarked', post.id, currentUser?.email],
-    queryFn: async () => {
-      const bookmarks = await entities.SocialBookmark.filter({
-        user_email: currentUser.email,
-        post_id: post.id
-      });
-      return bookmarks.length > 0;
-    },
-    enabled: !!currentUser
-  });
-
-  const likeMutation = useMutation({
-    mutationFn: async () => {
-      if (isLiked) {
-        const likes = await entities.SocialLike.filter({
-          user_email: currentUser.email,
-          post_id: post.id
-        });
-        await entities.SocialLike.delete(likes[0].id);
-        await entities.SocialPost.update(post.id, {
-          likes_count: Math.max(0, (post.likes_count || 0) - 1)
-        });
-      } else {
-        await entities.SocialLike.create({
-          user_email: currentUser.email,
-          post_id: post.id
-        });
-        await entities.SocialPost.update(post.id, {
-          likes_count: (post.likes_count || 0) + 1
-        });
-        if (post.user_email !== currentUser.email) {
-          await entities.SocialNotification.create({
-            user_email: post.user_email,
-            type: 'like',
-            actor_email: currentUser.email,
-            post_id: post.id,
-            content: `${currentUser.full_name || currentUser.email} liked your post`
-          });
-        }
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['is-liked'] });
-      queryClient.invalidateQueries({ queryKey: ['social-posts'] });
-    }
-  });
-
-  const bookmarkMutation = useMutation({
-    mutationFn: async () => {
-      if (isBookmarked) {
-        const bookmarks = await entities.SocialBookmark.filter({
-          user_email: currentUser.email,
-          post_id: post.id
-        });
-        await entities.SocialBookmark.delete(bookmarks[0].id);
-      } else {
-        await entities.SocialBookmark.create({
-          user_email: currentUser.email,
-          post_id: post.id
-        });
-        toast.success('Bookmarked!');
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['is-bookmarked'] });
-    }
-  });
-
-  const sharePost = () => {
-    const url = window.location.origin + `?post=${post.id}`;
-    navigator.clipboard.writeText(url);
-    toast.success('Link copied!');
+  const toggleLike = () => {
+    if (myLike) { likeM.remove.mutate(myLike.id); postM.update.mutate({ id: post.id, data: { likes_count: Math.max(0, post.likes_count - 1) } }); }
+    else { likeM.create.mutate({ user_email: user.email, post_id: post.id }); postM.update.mutate({ id: post.id, data: { likes_count: post.likes_count + 1 } }); }
   };
+  const toggleMark = () => {
+    if (myMark) markM.remove.mutate(myMark.id);
+    else { markM.create.mutate({ user_email: user.email, post_id: post.id }); toast({ title: 'Saved to bookmarks', tone: 'blue' }); }
+  };
+  const comment = (e) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    commentM.create.mutate({ post_id: post.id, user_email: user.email, content: text.trim(), likes_count: 0 });
+    postM.update.mutate({ id: post.id, data: { comments_count: post.comments_count + 1 } });
+    setText('');
+  };
+  const submitReport = async () => {
+    await base44.entities.Report.create({ reporter_email: user.email, post_id: post.id, ...report, status: 'pending' });
+    setReportOpen(false);
+    toast({ title: 'Report submitted', description: 'Our moderators will review it.', tone: 'amber' });
+  };
+  const content = post.content.split(/(#\w+|\$[A-Z]{2,6})/g).map((p, i) => (p.startsWith('#') || p.startsWith('$') ? <span key={i} className="text-blue-400">{p}</span> : p));
 
   return (
-    <>
-      <Card className="bg-slate-950 border border-slate-800 p-4 hover:border-slate-700 transition-colors">
-        {/* Header */}
-        <div className="flex items-start gap-3 mb-3">
-          <Avatar className="w-10 h-10">
-            <AvatarImage src={author?.avatar_url} />
-            <AvatarFallback className="bg-slate-800 text-white">
-              {author?.full_name?.charAt(0) || post.user_email.charAt(0)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex-1">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="font-semibold text-white">
-                  {author?.full_name || post.user_email.split('@')[0]}
-                </span>
-                <span className="text-slate-500 text-sm ml-2">
-                  {new Date(post.created_date).toLocaleString()}
-                </span>
-              </div>
-              <Button variant="ghost" size="sm" className="text-slate-500">
-                <MoreHorizontal className="w-4 h-4" />
-              </Button>
-            </div>
-            {post.ai_labels?.length > 0 && (
-              <div className="flex gap-1 mt-1">
-                {post.ai_labels.map((label, idx) => (
-                  <Badge
-                    key={idx}
-                    className={`text-xs ${
-                      label.includes('Risk') ? 'bg-rose-500/20 text-rose-400' :
-                      label.includes('Rule') ? 'bg-emerald-500/20 text-emerald-400' :
-                      label.includes('Emotional') ? 'bg-amber-500/20 text-amber-400' :
-                      'bg-blue-500/20 text-blue-400'
-                    }`}
-                  >
-                    {label}
-                  </Badge>
-                ))}
-              </div>
-            )}
+    <article className="card card-hover p-4">
+      <div className="flex gap-3">
+        <Avatar name={a.full_name} size={40} gradient={a.color} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="text-[13px] font-semibold text-slate-50">{a.full_name}</span>
+            {a.verified && <BadgeCheck className="h-3.5 w-3.5 text-blue-400" />}
+            <span className="text-xs text-slate-500">@{a.username} · {timeAgo(post.created_date)}</span>
+            <Badge tone={TYPE[post.type]?.[0]} className="ml-auto">{TYPE[post.type]?.[1]}</Badge>
           </div>
-        </div>
+          <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-slate-300">{content}</p>
 
-        {/* Content */}
-        <div className="mb-3">
-          <p className="text-white whitespace-pre-wrap">{post.content}</p>
-          {post.hashtags?.length > 0 && (
-            <div className="flex gap-2 mt-2">
-              {post.hashtags.map((tag, idx) => (
-                <span key={idx} className="text-blue-400 text-sm">{tag}</span>
+          {td && (
+            <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-800 bg-slate-800 sm:grid-cols-4">
+              {[['Instrument', td.ticker, TrendingUp], ['Entry', td.entry, Target], [td.exit ? 'Exit' : 'Stop', td.exit ?? td.stop, ShieldAlert], ['Target', td.target ?? '—', Target]].map(([l, v, I]) => (
+                <div key={l} className="bg-slate-950/90 px-3 py-2">
+                  <p className="label flex items-center gap-1 !text-xxs"><I className="h-2.5 w-2.5" />{l}</p>
+                  <p className="num mt-0.5 text-xs font-semibold text-slate-100">{typeof v === 'number' ? fmtKES(v, { dp: v < 10 ? 4 : 2 }) : v}</p>
+                </div>
               ))}
             </div>
           )}
-        </div>
-
-        {/* Trade Data */}
-        {post.trade_data && (
-          <div className="mb-3 p-3 bg-slate-900 border border-slate-800 rounded-lg">
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              {post.trade_data.pair && (
-                <div>
-                  <span className="text-slate-500">Pair:</span>
-                  <span className="text-white ml-2 font-semibold">{post.trade_data.pair}</span>
-                </div>
-              )}
-              {post.trade_data.bias && (
-                <div>
-                  <span className="text-slate-500">Bias:</span>
-                  <Badge className={post.trade_data.bias === 'Buy' ? 'bg-emerald-500/20 text-emerald-400 ml-2' : 'bg-rose-500/20 text-rose-400 ml-2'}>
-                    {post.trade_data.bias}
-                  </Badge>
-                </div>
-              )}
-              {post.trade_data.entry && (
-                <div>
-                  <span className="text-slate-500">Entry:</span>
-                  <span className="text-white ml-2">{post.trade_data.entry}</span>
-                </div>
-              )}
-              {post.trade_data.sl && (
-                <div>
-                  <span className="text-slate-500">SL:</span>
-                  <span className="text-rose-400 ml-2">{post.trade_data.sl}</span>
-                </div>
-              )}
-              {post.trade_data.tp && (
-                <div>
-                  <span className="text-slate-500">TP:</span>
-                  <span className="text-emerald-400 ml-2">{post.trade_data.tp}</span>
-                </div>
-              )}
-              {post.trade_data.rr && (
-                <div>
-                  <span className="text-slate-500">RR:</span>
-                  <span className="text-amber-400 ml-2">{post.trade_data.rr}</span>
-                </div>
-              )}
+          {post.ai_labels?.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {post.ai_labels.map((l) => <span key={l} className="inline-flex items-center gap-1 rounded-md bg-purple-500/10 px-1.5 py-0.5 text-2xs text-purple-300"><Sparkles className="h-2.5 w-2.5" />{l}</span>)}
             </div>
-            {post.trade_data.reason && (
-              <div className="mt-2 pt-2 border-t border-slate-800">
-                <p className="text-xs text-slate-400">{post.trade_data.reason}</p>
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {/* Images */}
-        {post.images?.length > 0 && (
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            {post.images.map((url, idx) => (
-              <img key={idx} src={url} alt="" className="w-full rounded-lg" />
-            ))}
+          <div className="mt-3 flex items-center gap-1 text-slate-500">
+            <button onClick={toggleLike} className={cn('flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition hover:bg-rose-500/10 hover:text-rose-400', myLike && 'text-rose-400')}>
+              <Heart className={cn('h-3.5 w-3.5', myLike && 'fill-current')} /><span className="num">{post.likes_count}</span>
+            </button>
+            <button onClick={() => setShowComments((s) => !s)} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition hover:bg-blue-500/10 hover:text-blue-400">
+              <MessageCircle className="h-3.5 w-3.5" /><span className="num">{post.comments_count}</span>
+            </button>
+            <span className="flex items-center gap-1.5 px-2 py-1 text-xs"><Repeat2 className="h-3.5 w-3.5" /><span className="num">{post.reposts_count}</span></span>
+            <span className="hidden items-center gap-1.5 px-2 py-1 text-xs sm:flex"><Eye className="h-3.5 w-3.5" /><span className="num">{fmtKES(post.views_count, { compact: true, dp: 0 })}</span></span>
+            <button onClick={toggleMark} className={cn('ml-auto rounded-lg p-1.5 transition hover:bg-amber-500/10 hover:text-amber-400', myMark && 'text-amber-400')} aria-label="Bookmark"><Bookmark className={cn('h-3.5 w-3.5', myMark && 'fill-current')} /></button>
+            {post.user_email !== user?.email && <button onClick={() => setReportOpen(true)} className="rounded-lg p-1.5 transition hover:bg-slate-800 hover:text-slate-300" aria-label="Report"><Flag className="h-3.5 w-3.5" /></button>}
           </div>
-        )}
 
-        {/* Engagement Bar */}
-        <div className="flex items-center justify-between pt-3 border-t border-slate-800">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => likeMutation.mutate()}
-            className={isLiked ? 'text-rose-500' : 'text-slate-500'}
-          >
-            <Heart className={`w-4 h-4 mr-1 ${isLiked ? 'fill-current' : ''}`} />
-            {post.likes_count || 0}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowComments(!showComments)}
-            className="text-slate-500"
-          >
-            <MessageCircle className="w-4 h-4 mr-1" />
-            {post.comments_count || 0}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowRepost(true)}
-            className="text-slate-500"
-          >
-            <Repeat2 className="w-4 h-4 mr-1" />
-            {post.reposts_count || 0}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => bookmarkMutation.mutate()}
-            className={isBookmarked ? 'text-blue-500' : 'text-slate-500'}
-          >
-            <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-current' : ''}`} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={sharePost}
-            className="text-slate-500"
-          >
-            <Share2 className="w-4 h-4" />
-          </Button>
+          {showComments && (
+            <div className="mt-3 space-y-3 border-t border-slate-800/70 pt-3">
+              {comments.map((c) => {
+                const ca = authorOf(c.user_email, user);
+                return (
+                  <div key={c.id} className="flex gap-2.5">
+                    <Avatar name={ca.full_name} size={26} gradient={ca.color} />
+                    <div className="flex-1 rounded-xl bg-slate-900/60 px-3 py-2">
+                      <p className="text-xs"><span className="font-semibold text-slate-200">{ca.full_name}</span> {c.is_pinned && <Badge tone="amber" className="ml-1 !py-0">pinned</Badge>}</p>
+                      <p className="mt-0.5 text-xs text-slate-400">{c.content}</p>
+                    </div>
+                  </div>
+                );
+              })}
+              <form onSubmit={comment} className="flex gap-2">
+                <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a thoughtful reply…" className="h-8 text-xs" />
+                <Button size="icon" variant="primary" type="submit" aria-label="Reply"><Send className="h-3.5 w-3.5" /></Button>
+              </form>
+            </div>
+          )}
         </div>
-      </Card>
+      </div>
 
-      {showRepost && (
-        <CreatePostModal
-          open={showRepost}
-          onClose={() => setShowRepost(false)}
-          currentUser={currentUser}
-          repostPost={post}
-        />
-      )}
-    </>
+      <Dialog open={reportOpen} onClose={() => setReportOpen(false)} size="sm" icon={Flag} title="Report post"
+        footer={<><Button variant="ghost" onClick={() => setReportOpen(false)}>Cancel</Button><Button variant="danger" onClick={submitReport}>Submit report</Button></>}>
+        <div className="space-y-3">
+          <Select value={report.reason} onChange={(e) => setReport({ ...report, reason: e.target.value })} options={['spam', 'harassment', 'inappropriate', 'misleading', 'other']} />
+          <Textarea value={report.details} onChange={(e) => setReport({ ...report, details: e.target.value })} placeholder="Optional details for moderators" />
+        </div>
+      </Dialog>
+    </article>
   );
 }

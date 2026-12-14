@@ -1,311 +1,178 @@
-import React, { useState, useEffect } from 'react';
-import { entities } from '@/api/entities';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, TrendingUp, TrendingDown, Edit, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
-import { TradeEntryModal } from '../components/TradeEntryModal';
-import PriceTicker from '../components/market/PriceTicker';
+import { useMemo, useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { BookOpenText, Plus, Search, Pencil, Trash2, X, ArrowUpRight, ArrowDownRight, LayoutList, LayoutGrid, Image as ImageIcon, CheckCircle2 } from 'lucide-react';
+import { Card, PageHeader, Button, Input, Select, Badge, Empty, Tabs, Stat } from '../components/ui';
+import { useEntityList, useEntityMutations } from '../lib/hooks';
+import { useLivePrices } from '../components/market/useLivePrice';
+import TradeForm from '../components/journal/TradeForm';
 import AIJournalAnalysis from '../components/journal/AIJournalAnalysis';
-import { format } from 'date-fns';
+import { tradeStats } from '../api/aiEngine';
+import { cn, fmtKES, fmtDate, fmtNum, usd } from '../lib/utils';
+import { GLOBAL_MAP } from '../components/nse/nseData';
 
-const QUALITY_COLOR = {
-  'A+': 'bg-emerald-950/40 text-emerald-400 border-emerald-900/40',
-  'A':  'bg-emerald-950/30 text-emerald-500 border-emerald-900/30',
-  'B':  'bg-blue-950/40 text-blue-400 border-blue-900/40',
-  'C':  'bg-amber-950/40 text-amber-400 border-amber-900/40',
-  'D':  'bg-rose-950/40 text-rose-400 border-rose-900/40',
-};
+const QTONE = { 'A+': 'emerald', A: 'emerald', B: 'blue', C: 'amber', D: 'rose' };
 
-function TradeCard({ trade, account, onEdit, onDelete }) {
-  const [expanded, setExpanded] = useState(false);
-  const pnl = trade.pnl ?? 0;
-  const isWin = pnl > 0;
-  const pnlPct = account?.size ? (pnl / account.size * 100) : null;
-
+function TradeDetail({ t, account, onClose, onEdit, onDelete }) {
+  const dp = GLOBAL_MAP[t.symbol]?.dp ?? 2;
   return (
-    <div className={`bg-[#0d1117] border rounded-sm transition-all ${isWin ? 'border-slate-800/80 hover:border-emerald-900/40' : 'border-slate-800/80 hover:border-rose-900/40'}`}>
-      {/* Main Row */}
-      <div className="flex items-center gap-4 p-4">
-        {/* Direction */}
-        <div className={`w-8 h-8 rounded-sm flex items-center justify-center flex-shrink-0 ${isWin ? 'bg-emerald-950/40' : 'bg-rose-950/40'}`}>
-          {trade.direction === 'Long'
-            ? <TrendingUp className="w-4 h-4 text-emerald-400" />
-            : <TrendingDown className="w-4 h-4 text-rose-400" />
-          }
-        </div>
-
-        {/* Symbol + meta */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold text-white font-mono">{trade.symbol}</span>
-            <span className={`text-[9px] px-1.5 py-0.5 border rounded-sm font-medium ${trade.direction === 'Long' ? 'text-emerald-400 border-emerald-900/40' : 'text-rose-400 border-rose-900/40'}`}>
-              {trade.direction?.toUpperCase()}
-            </span>
-            {trade.status === 'open' && (
-              <span className="text-[9px] px-1.5 py-0.5 border border-blue-900/40 text-blue-400 rounded-sm">OPEN</span>
-            )}
-            {trade.setup_type && (
-              <span className="text-[9px] px-1.5 py-0.5 border border-slate-800 text-slate-500 rounded-sm">{trade.setup_type}</span>
-            )}
-            {trade.trade_quality && (
-              <span className={`text-[9px] px-1.5 py-0.5 border rounded-sm font-semibold ${QUALITY_COLOR[trade.trade_quality] || 'bg-slate-900 text-slate-600 border-slate-800'}`}>
-                {trade.trade_quality}
-              </span>
-            )}
+    <div className="fixed inset-0 z-[80] flex justify-end">
+      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
+      <aside className="relative h-full w-full max-w-xl animate-fadeUp overflow-y-auto border-l border-slate-800 bg-surface shadow-pop">
+        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-800 bg-surface px-5 py-4">
+          <span className={cn('grid h-9 w-9 place-items-center rounded-xl border', t.direction === 'Long' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-rose-500/30 bg-rose-500/10 text-rose-400')}>
+            {t.direction === 'Long' ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
+          </span>
+          <div>
+            <p className="text-[15px] font-semibold text-slate-50">{t.symbol} <span className="text-slate-500">· {t.direction}</span></p>
+            <p className="text-2xs text-slate-500">{account?.name} · {fmtDate(t.entry_date, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
           </div>
-          <div className="flex items-center gap-3 mt-1 text-[10px] text-slate-700 font-mono">
-            {trade.entry_date && <span>{format(new Date(trade.entry_date), 'MMM d · HH:mm')}</span>}
-            {trade.session && <span>· {trade.session}</span>}
-            {trade.timeframe && <span>· {trade.timeframe}</span>}
+          <div className="ml-auto flex gap-1">
+            <Button size="icon" variant="ghost" onClick={onEdit} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+            <Button size="icon" variant="ghost" onClick={onDelete} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-rose-400" /></Button>
+            <Button size="icon" variant="ghost" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></Button>
           </div>
         </div>
-
-        {/* P&L */}
-        <div className="text-right flex-shrink-0">
-          <div className={`text-base font-bold font-mono ${isWin ? 'text-emerald-400' : pnl < 0 ? 'text-rose-400' : 'text-slate-500'}`}>
-            {pnl !== 0 ? `${pnl > 0 ? '+' : ''}$${Math.abs(pnl).toFixed(2)}` : '—'}
-          </div>
-          {pnlPct !== null && pnl !== 0 && (
-            <div className={`text-[10px] font-mono ${isWin ? 'text-emerald-700' : 'text-rose-700'}`}>
-              {pnlPct > 0 ? '+' : ''}{pnlPct.toFixed(2)}%
-            </div>
-          )}
-        </div>
-
-        {/* R:R */}
-        {trade.rr_ratio && (
-          <div className="text-right flex-shrink-0 hidden sm:block">
-            <div className="text-[9px] text-slate-700 uppercase tracking-widest">R:R</div>
-            <div className={`text-xs font-mono font-semibold ${trade.rr_ratio >= 2 ? 'text-emerald-400' : trade.rr_ratio >= 1 ? 'text-amber-400' : 'text-slate-500'}`}>
-              {trade.rr_ratio}:1
-            </div>
-          </div>
-        )}
-
-        {/* Expand toggle */}
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="text-slate-700 hover:text-slate-500 transition-colors flex-shrink-0"
-        >
-          {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </button>
-      </div>
-
-      {/* Expanded Details */}
-      {expanded && (
-        <div className="px-4 pb-4 border-t border-slate-800/60 pt-4 space-y-3">
-          {/* Price data */}
-          <div className="grid grid-cols-3 gap-3">
-            {[
-              { label: 'Entry Price', value: trade.entry_price?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 }) },
-              { label: trade.status === 'open' ? 'Current Price' : 'Exit Price', value: (trade.status === 'open' ? trade.current_price : trade.exit_price)?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 }) },
-              { label: 'Size', value: trade.quantity?.toLocaleString('en-US', { minimumFractionDigits: 2 }) },
-            ].map(f => f.value && (
-              <div key={f.label}>
-                <div className="text-[9px] text-slate-700 uppercase tracking-widest mb-1">{f.label}</div>
-                <div className="text-xs font-mono text-slate-300">{f.value}</div>
-              </div>
+        <div className="space-y-5 p-5">
+          <div className="grid grid-cols-3 gap-2">
+            {[['P&L', t.pnl != null ? `${usd(t.pnl, { sign: true, dp: 0 })}` : 'Open', t.pnl > 0 ? 'text-emerald-400' : t.pnl < 0 ? 'text-rose-400' : 'text-cyan-300'],
+              ['R:R', t.rr_ratio ? `${t.rr_ratio}R` : '—', 'text-slate-50'], ['Quality', t.trade_quality, 'text-slate-50']].map(([l, v, c]) => (
+              <div key={l} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3"><p className="label">{l}</p><p className={cn('num mt-1 text-lg font-semibold', c)}>{v}</p></div>
             ))}
           </div>
-
-          {/* Notes */}
-          {trade.notes && (
-            <div className="p-3 bg-slate-900/60 border border-slate-800/60 rounded-sm">
-              <div className="text-[9px] text-slate-700 uppercase tracking-widest mb-1.5">Notes</div>
-              <p className="text-xs text-slate-400 leading-relaxed">{trade.notes}</p>
-            </div>
-          )}
-
-          {/* Mistakes */}
-          {trade.mistakes && (
-            <div className="p-3 bg-rose-950/10 border border-rose-900/20 rounded-sm">
-              <div className="text-[9px] text-rose-800 uppercase tracking-widest mb-1.5">Execution Errors</div>
-              <p className="text-xs text-rose-400/80 leading-relaxed">{trade.mistakes}</p>
-            </div>
-          )}
-
-          {/* Tags + Emotions */}
-          {(trade.tags?.length > 0 || trade.emotions?.length > 0) && (
-            <div className="flex flex-wrap gap-1.5">
-              {trade.tags?.map(tag => (
-                <span key={tag} className="text-[10px] px-2 py-0.5 border border-slate-800 text-slate-600 rounded-sm">{tag}</span>
-              ))}
-              {trade.emotions?.map(e => (
-                <span key={e} className="text-[10px] px-2 py-0.5 border border-violet-900/30 text-violet-700 rounded-sm">{e}</span>
-              ))}
-            </div>
-          )}
-
-          {/* Chart */}
-          {trade.chart_image_url && (
-            <img
-              src={trade.chart_image_url}
-              alt="Chart"
-              className="w-full max-h-48 object-cover rounded-sm border border-slate-800 cursor-pointer hover:opacity-80 transition-opacity"
-              onClick={() => window.open(trade.chart_image_url, '_blank')}
-            />
-          )}
-
-          {/* Actions */}
-          <div className="flex gap-2 pt-1">
-            <button
-              onClick={() => onEdit(trade)}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-800 text-slate-500 hover:text-slate-300 hover:border-slate-700 text-xs rounded-sm transition-all"
-            >
-              <Edit className="w-3 h-3" /> Edit
-            </button>
-            <button
-              onClick={() => { if (confirm('Remove this trade record?')) onDelete(trade.id); }}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-800 text-slate-600 hover:text-rose-400 hover:border-rose-900/40 text-xs rounded-sm transition-all"
-            >
-              <Trash2 className="w-3 h-3" /> Delete
-            </button>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 rounded-xl border border-slate-800 p-4 text-xs">
+            {[['Entry', fmtNum(t.entry_price, dp)], ['Exit', t.exit_price ? fmtNum(t.exit_price, dp) : '—'], ['Stop', t.stop_loss ? fmtNum(t.stop_loss, dp) : '—'], ['Target', t.take_profit ? fmtNum(t.take_profit, dp) : '—'],
+              ['Size', t.quantity], ['Setup', t.setup_type], ['Session', t.session], ['Timeframe', t.timeframe], ['Emotion', t.emotions], ['Checklist', t.checklist_completed ? 'Completed' : 'Skipped']].map(([l, v]) => (
+              <div key={l} className="flex justify-between gap-2"><span className="text-slate-500">{l}</span><span className="num text-right text-slate-200">{v}</span></div>
+            ))}
           </div>
+          {t.reason_for_entry && <div><p className="label mb-1.5">Reason for entry</p><p className="text-[13px] leading-relaxed text-slate-300">{t.reason_for_entry}</p></div>}
+          {t.mistakes && <div><p className="label mb-1.5">Mistakes</p><Badge tone="rose">{t.mistakes}</Badge></div>}
+          {t.chart_image_url && <img src={t.chart_image_url} alt="Chart" className="rounded-xl border border-slate-800" />}
+          <AIJournalAnalysis trade={t} />
         </div>
-      )}
+      </aside>
     </div>
   );
 }
 
-export default function JournalPage() {
-  const [selectedAccountId, setSelectedAccountId] = useState(null);
-  const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
-  const [editingTrade, setEditingTrade] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
-  const queryClient = useQueryClient();
-  // User is available from useAuth() hook - no useEffect needed
+export default function Journal() {
+  const [params, setParams] = useSearchParams();
+  const { data: trades = [] } = useEntityList('Trade', { sort: '-entry_date' });
+  const { data: accounts = [] } = useEntityList('Account');
+  const { create, update, remove } = useEntityMutations('Trade', { successMsg: { create: 'Trade logged', update: 'Trade updated', delete: 'Trade deleted' } });
+  const quotes = useLivePrices();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [f, setF] = useState({ q: '', status: 'all', asset: 'all', account: 'all', outcome: 'all' });
+  const [view, setView] = useState('table');
 
-  useEffect(() => {
-    const stored = localStorage.getItem('selectedAccountId');
-    if (stored) setSelectedAccountId(stored);
-  }, []);
+  useEffect(() => { if (params.get('new')) { setEditing(null); setFormOpen(true); params.delete('new'); setParams(params, { replace: true }); } }, [params, setParams]);
 
-  const { data: accounts = [] } = useQuery({
-    queryKey: ['accounts', currentUser?.email],
-    queryFn: () => entities.Account.filter({ user_id: currentUser.id }, '-created_date'),
-    enabled: !!currentUser,
-    initialData: []
-  });
+  const accMap = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  const rows = useMemo(() => trades.filter((t) =>
+    (f.status === 'all' || t.status === f.status) && (f.asset === 'all' || t.asset_type === f.asset) && (f.account === 'all' || t.account_id === f.account) &&
+    (f.outcome === 'all' || (f.outcome === 'win' ? t.pnl > 0 : t.pnl <= 0 && t.status === 'closed')) &&
+    (!f.q || [t.symbol, t.setup_type, t.reason_for_entry, t.notes, ...(t.tags || [])].join(' ').toLowerCase().includes(f.q.toLowerCase()))
+  ), [trades, f]);
+  const st = tradeStats(rows);
 
-  const { data: allTrades = [], isLoading } = useQuery({
-    queryKey: ['trades', currentUser?.email],
-    queryFn: async () => {
-      const trades = await entities.Trade.list('-entry_date');
-      return trades.filter(t => accounts.some(a => a.id === t.account_id));
-    },
-    enabled: !!currentUser && accounts.length > 0,
-    initialData: []
-  });
+  const unreal = (t) => {
+    const q = quotes[t.symbol];
+    if (!q || t.status !== 'open') return null;
+    const move = (q.price - t.entry_price) * (t.direction === 'Long' ? 1 : -1);
+    const risk = Math.abs(t.entry_price - (t.stop_loss ?? t.entry_price * 0.99));
+    return (move / (risk || 1)) * 400;
+  };
 
-  const deleteTradeMutation = useMutation({
-    mutationFn: (id) => entities.Trade.delete(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['trades'] })
-  });
-
-  const selectedAccount = accounts.find(a => a.id === selectedAccountId);
-  const trades = selectedAccountId ? allTrades.filter(t => t.account_id === selectedAccountId) : allTrades;
-
-  // Deduplicated symbols for price ticker
-  const uniqueSymbols = [...new Set(trades.filter(t => t.symbol).map(t => t.symbol))].slice(0, 10);
+  const save = (data) => {
+    if (editing) update.mutate({ id: editing.id, data }, { onSuccess: () => { setFormOpen(false); setDetail(null); } });
+    else create.mutate(data, { onSuccess: () => setFormOpen(false) });
+  };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Main Journal */}
-      <div className="lg:col-span-2 space-y-5">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[10px] text-slate-600 uppercase tracking-[0.2em] mb-1">Execution Log</p>
-            <h1 className="text-2xl font-bold text-white">Trade Journal</h1>
-            {selectedAccount && (
-              <p className="text-xs text-slate-600 mt-1 font-mono">{selectedAccount.name}</p>
-            )}
+    <div className="space-y-4">
+      <PageHeader icon={BookOpenText} eyebrow="Execution" title="Trade Journal" subtitle="Every trade, every reason, every lesson. Global markets book." tone="emerald"
+        actions={<Button variant="primary" icon={Plus} onClick={() => { setEditing(null); setFormOpen(true); }}>Log trade</Button>} />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Filtered trades" value={rows.length} sub={`${rows.filter((r) => r.status === 'open').length} open`} />
+        <Stat label="Net P&L" value={`${usd(st.net, { sign: true, dp: 0 })}`} valueClass={st.net >= 0 ? 'text-emerald-400' : 'text-rose-400'} />
+        <Stat label="Win rate" value={`${st.winRate.toFixed(1)}%`} />
+        <Stat label="Avg win / loss" value={`${(st.avgWin / (st.avgLoss || 1)).toFixed(2)}`} sub={`${usd(st.avgWin, { dp: 0 })} / ${usd(st.avgLoss, { dp: 0 })}`} />
+        <Stat label="Checklist rate" value={`${rows.length ? Math.round((rows.filter((r) => r.checklist_completed).length / rows.length) * 100) : 0}%`} className="col-span-2 lg:col-span-1" />
+      </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/70 p-3">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <Input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search symbol, setup, notes, tags…" className="h-8 pl-8 text-xs" />
           </div>
-          <button
-            onClick={() => { setEditingTrade(null); setIsEntryModalOpen(true); }}
-            disabled={!selectedAccountId}
-            className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 text-white text-xs font-medium rounded-sm transition-all"
-          >
-            <Plus className="w-3.5 h-3.5" /> Log Trade
-          </button>
+          <Select className="h-8 w-auto py-0 text-xs" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} options={[{ value: 'all', label: 'All status' }, 'open', 'closed']} />
+          <Select className="h-8 w-auto py-0 text-xs" value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })} options={[{ value: 'all', label: 'All outcomes' }, { value: 'win', label: 'Winners' }, { value: 'loss', label: 'Losers' }]} />
+          <Select className="h-8 w-auto py-0 text-xs" value={f.asset} onChange={(e) => setF({ ...f, asset: e.target.value })} options={[{ value: 'all', label: 'All assets' }, 'forex', 'indices', 'crypto', 'commodities']} />
+          <Select className="h-8 w-auto py-0 text-xs" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })} options={[{ value: 'all', label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} />
+          <Tabs size="sm" value={view} onChange={setView} tabs={[{ value: 'table', label: '', icon: LayoutList }, { value: 'cards', label: '', icon: LayoutGrid }]} />
         </div>
 
-        {/* Account Selector */}
-        {accounts.length > 0 && (
-          <div className="flex gap-2 flex-wrap">
-            {accounts.map(account => (
-              <button
-                key={account.id}
-                onClick={() => { setSelectedAccountId(account.id); localStorage.setItem('selectedAccountId', account.id); }}
-                className={`px-3 py-1.5 text-xs border rounded-sm transition-all font-mono ${
-                  selectedAccountId === account.id
-                    ? 'border-blue-500/60 bg-blue-500/10 text-blue-400'
-                    : 'border-slate-800 text-slate-500 hover:border-slate-700 hover:text-slate-300'
-                }`}
-              >
-                {account.name}
+        {rows.length === 0 ? (
+          <Empty icon={BookOpenText} title="No trades match" body="Adjust filters or log your first trade." action={<Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>Log trade</Button>} />
+        ) : view === 'table' ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-xs">
+              <thead><tr className="label border-b border-slate-800/70 text-left">{['Date', 'Symbol', 'Side', 'Setup', 'Session', 'Entry', 'Exit', 'R:R', 'Quality', 'Emotion', 'P&L'].map((h) => <th key={h} className={cn('px-3 py-2.5 font-semibold', h === 'P&L' && 'text-right')}>{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((t) => {
+                  const u = unreal(t);
+                  const dp = GLOBAL_MAP[t.symbol]?.dp ?? 2;
+                  return (
+                    <tr key={t.id} onClick={() => setDetail(t)} className="cursor-pointer border-b border-slate-800/40 transition hover:bg-slate-800/25">
+                      <td className="num px-3 py-2.5 text-slate-500">{fmtDate(t.entry_date)}</td>
+                      <td className="px-3 py-2.5"><span className="font-semibold text-slate-100">{t.symbol}</span>{t.chart_image_url && <ImageIcon className="ml-1.5 inline h-3 w-3 text-slate-500" />}</td>
+                      <td className="px-3 py-2.5"><Badge tone={t.direction === 'Long' ? 'emerald' : 'rose'}>{t.direction}</Badge></td>
+                      <td className="px-3 py-2.5 text-slate-300">{t.setup_type}</td>
+                      <td className="px-3 py-2.5 text-slate-400">{t.session}</td>
+                      <td className="num px-3 py-2.5 text-slate-300">{fmtNum(t.entry_price, dp)}</td>
+                      <td className="num px-3 py-2.5 text-slate-300">{t.exit_price ? fmtNum(t.exit_price, dp) : <Badge tone="cyan" dot="pulse">open</Badge>}</td>
+                      <td className="num px-3 py-2.5 text-slate-300">{t.rr_ratio ? `${t.rr_ratio}R` : '—'}</td>
+                      <td className="px-3 py-2.5"><Badge tone={QTONE[t.trade_quality]}>{t.trade_quality}</Badge></td>
+                      <td className="px-3 py-2.5 text-slate-400">{t.emotions}{t.checklist_completed && <CheckCircle2 className="ml-1.5 inline h-3 w-3 text-emerald-500" />}</td>
+                      <td className={cn('num px-3 py-2.5 text-right font-semibold', (t.pnl ?? u) > 0 ? 'text-emerald-400' : (t.pnl ?? u) < 0 ? 'text-rose-400' : 'text-slate-400')}>
+                        {t.pnl != null ? `${usd(t.pnl, { sign: true, dp: 0 })}` : u != null ? <span className="opacity-70">~${fmtKES(u, { sign: true, dp: 0 })}</span> : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
+            {rows.map((t) => (
+              <button key={t.id} onClick={() => setDetail(t)} className="card card-hover p-4 text-left">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-slate-50">{t.symbol}</span>
+                  <Badge tone={t.direction === 'Long' ? 'emerald' : 'rose'}>{t.direction}</Badge>
+                  <Badge tone={QTONE[t.trade_quality]} className="ml-auto">{t.trade_quality}</Badge>
+                </div>
+                <p className="mt-2 line-clamp-2 text-xs text-slate-400">{t.reason_for_entry}</p>
+                <div className="mt-3 flex items-end justify-between">
+                  <div className="text-2xs text-slate-500">{t.setup_type}<br />{fmtDate(t.entry_date)} · {t.session}</div>
+                  <p className={cn('num text-lg font-semibold', t.pnl > 0 ? 'text-emerald-400' : t.pnl < 0 ? 'text-rose-400' : 'text-cyan-300')}>{t.pnl != null ? `${usd(t.pnl, { sign: true, dp: 0 })}` : 'OPEN'}</p>
+                </div>
               </button>
             ))}
           </div>
         )}
+      </Card>
 
-        {/* Deduped Price Ticker */}
-        {selectedAccountId && uniqueSymbols.length > 0 && (
-          <PriceTicker symbols={uniqueSymbols} />
-        )}
-
-        {/* Empty states */}
-        {!selectedAccountId ? (
-          <div className="p-8 bg-[#0d1117] border border-slate-800/80 rounded-sm text-center">
-            <div className="text-xs text-slate-700 mb-1">No portfolio selected</div>
-            <div className="text-[10px] text-slate-800">Select a portfolio above to view execution records.</div>
-          </div>
-        ) : isLoading ? (
-          <div className="text-center py-12 text-xs text-slate-700 uppercase tracking-widest">Loading trades...</div>
-        ) : trades.length === 0 ? (
-          <div className="p-8 bg-[#0d1117] border border-slate-800/80 rounded-sm text-center">
-            <TrendingUp className="w-8 h-8 text-slate-800 mx-auto mb-3" />
-            <div className="text-xs text-slate-700 mb-1">No execution records.</div>
-            <div className="text-[10px] text-slate-800 mb-4">Begin structured execution to activate analytics.</div>
-            <button
-              onClick={() => setIsEntryModalOpen(true)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs rounded-sm transition-all"
-            >
-              <Plus className="w-3 h-3 inline mr-1.5" />Log First Trade
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <div className="text-[9px] text-slate-700 uppercase tracking-widest mb-3 font-mono">
-              {trades.length} record{trades.length !== 1 ? 's' : ''} · {trades.filter(t => t.status === 'closed').length} closed · {trades.filter(t => t.status === 'open').length} open
-            </div>
-            {trades.map(trade => (
-              <TradeCard
-                key={trade.id}
-                trade={trade}
-                account={selectedAccount}
-                onEdit={t => { setEditingTrade(t); setIsEntryModalOpen(true); }}
-                onDelete={id => deleteTradeMutation.mutate(id)}
-              />
-            ))}
-          </div>
-        )}
-
-        {isEntryModalOpen && (
-          <TradeEntryModal
-            accountId={selectedAccountId}
-            editTrade={editingTrade}
-            onClose={() => { setIsEntryModalOpen(false); setEditingTrade(null); }}
-            onSuccess={() => queryClient.invalidateQueries({ queryKey: ['trades'] })}
-          />
-        )}
-      </div>
-
-      {/* AI Insights Sidebar */}
-      <div className="lg:col-span-1">
-        {selectedAccountId && (
-          <AIJournalAnalysis trades={trades} accountId={selectedAccountId} />
-        )}
-      </div>
+      <TradeForm open={formOpen} onClose={() => setFormOpen(false)} initial={editing} accounts={accounts} onSubmit={save} saving={create.isPending || update.isPending} />
+      {detail && (
+        <TradeDetail t={detail} account={accMap[detail.account_id]} onClose={() => setDetail(null)}
+          onEdit={() => { setEditing(detail); setFormOpen(true); }}
+          onDelete={() => { if (confirm('Delete this trade? This cannot be undone.')) remove.mutate(detail.id, { onSuccess: () => setDetail(null) }); }} />
+      )}
     </div>
   );
 }

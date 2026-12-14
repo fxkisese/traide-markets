@@ -1,192 +1,90 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { InvokeLLM } from '@/api/llm';
-import { UploadFile } from '@/api/upload';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Send, Loader2, Sparkles, Upload, X } from 'lucide-react';
-import MessageBubble from './MessageBubble';
+import { useEffect, useRef, useState } from 'react';
+import { Send, Bot, Sparkles, Trash2, User } from 'lucide-react';
+import { base44 } from '../../api/base44Client';
+import { useEntityList } from '../../lib/hooks';
+import { useAuth } from '../../lib/AuthContext';
+import { Avatar, Button, Markdown } from '../ui';
+import { cn } from '../../lib/utils';
 
-export default function ChatInterface({ conversationId }) {
-  const [messages, setMessages] = useState([]);
+const load = (k) => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch { return null; } };
+
+export default function ChatInterface({ channel = 'coach', starter = ['How am I doing?', 'Analyse SCOM', 'What are the trading costs?', 'I keep FOMO buying'], className, compact }) {
+  const key = `traide:chat:${channel}`;
+  const { user } = useAuth();
+  const { data: trades = [] } = useEntityList('NSETrade');
+  const { data: generic = [] } = useEntityList('Trade');
+  const [msgs, setMsgs] = useState(() => load(key) || []);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [uploadingFiles, setUploadingFiles] = useState([]);
-  const messagesEndRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState(starter);
+  const endRef = useRef(null);
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  useEffect(() => { try { localStorage.setItem(key, JSON.stringify(msgs.slice(-60))); } catch { /* ignore */ } endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs, key]);
 
-  const handleFileUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    try {
-      const uploadPromises = files.map(async (file) => {
-        const result = await UploadFile({ file });
-        return { name: file.name, url: result.file_url };
-      });
-
-      const uploaded = await Promise.all(uploadPromises);
-      setUploadingFiles(prev => [...prev, ...uploaded]);
-    } catch (err) {
-      console.error('[ChatInterface] File upload failed:', err);
-    }
-  };
-
-  const handleSend = async () => {
-    if (!input.trim() && uploadingFiles.length === 0) return;
-
-    const userMsg = {
-      role: 'user',
-      content: input.trim()
-    };
-
-    if (uploadingFiles.length > 0) {
-      userMsg.file_urls = uploadingFiles.map(f => f.url);
-    }
-
-    setMessages(prev => [...prev, userMsg]);
+  const send = async (text) => {
+    const t = (text ?? input).trim();
+    if (!t || busy) return;
     setInput('');
-    setUploadingFiles([]);
-    setIsLoading(true);
-
+    setMsgs((m) => [...m, { role: 'user', content: t, at: Date.now() }]);
+    setBusy(true);
     try {
-      const response = await InvokeLLM({
-        instructions: 'You are an expert AI trading coach. Provide personalized, actionable trading advice based on the user\'s questions.',
-        prompt: input.trim(),
-      });
-
-      const assistantMsg = {
-        role: 'assistant',
-        content: typeof response === 'string' ? response : JSON.stringify(response),
-      };
-
-      setMessages(prev => [...prev, assistantMsg]);
-    } catch (err) {
-      console.error('[ChatInterface] AI response failed:', err);
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: '⚠️ Coach AI is currently unavailable. Please try again later.',
-      }]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleKeyPress = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
+      const res = await base44.integrations.Core.InvokeLLM({ task: 'coach', prompt: t, context: { prompt: t, trades, genericTrades: generic, user } });
+      setMsgs((m) => [...m, { role: 'assistant', content: res.response, at: Date.now() }]);
+      if (res.suggestions) setSuggestions(res.suggestions);
+    } catch (e) {
+      setMsgs((m) => [...m, { role: 'assistant', content: `Something went wrong: ${e.message}`, at: Date.now() }]);
+    } finally { setBusy(false); }
   };
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4">
-        {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center">
-            <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full flex items-center justify-center mb-4">
-              <Sparkles className="w-8 h-8 text-white" />
-            </div>
-            <h3 className="text-xl font-semibold text-white mb-2">Your AI Trading Coach</h3>
-            <p className="text-slate-400 max-w-md">
-              Ask me anything about your trades, get performance insights, or request specific analysis
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-6 max-w-2xl">
-              <button
-                onClick={() => setInput("Analyze my recent trading performance")}
-                className="p-3 bg-slate-800 hover:bg-slate-750 rounded-lg text-left transition-colors"
-              >
-                <div className="text-sm font-medium text-white">Analyze Performance</div>
-                <div className="text-xs text-slate-400">Review my recent trades</div>
-              </button>
-              <button
-                onClick={() => setInput("What are my biggest trading mistakes?")}
-                className="p-3 bg-slate-800 hover:bg-slate-750 rounded-lg text-left transition-colors"
-              >
-                <div className="text-sm font-medium text-white">Identify Mistakes</div>
-                <div className="text-xs text-slate-400">Find patterns in my losses</div>
-              </button>
-              <button
-                onClick={() => setInput("How's my risk management?")}
-                className="p-3 bg-slate-800 hover:bg-slate-750 rounded-lg text-left transition-colors"
-              >
-                <div className="text-sm font-medium text-white">Risk Analysis</div>
-                <div className="text-xs text-slate-400">Check my risk management</div>
-              </button>
-              <button
-                onClick={() => setInput("Give me actionable advice to improve")}
-                className="p-3 bg-slate-800 hover:bg-slate-750 rounded-lg text-left transition-colors"
-              >
-                <div className="text-sm font-medium text-white">Get Advice</div>
-                <div className="text-xs text-slate-400">Specific tips to improve</div>
-              </button>
+    <div className={cn('flex h-full min-h-0 flex-col', className)}>
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {msgs.length === 0 && (
+          <div className="flex flex-col items-center py-8 text-center">
+            <span className="relative grid h-14 w-14 place-items-center rounded-full bg-slate-900">
+              <Bot className="h-6 w-6 text-purple-300" />
+              <span className="absolute -right-1 -top-1 h-3 w-3 animate-pulseDot rounded-full bg-emerald-400 ring-2 ring-ink" />
+            </span>
+            <p className="mt-4 text-sm font-semibold text-slate-50">Your NSE trading mentor</p>
+            <p className="mt-1 max-w-sm text-xs text-slate-500">I read your journal, the live market and your rules. Ask about a stock, your performance, sizing, costs or your mindset.</p>
+          </div>
+        )}
+        {msgs.map((m, i) => (
+          <div key={i} className={cn('flex animate-fadeUp gap-3', m.role === 'user' && 'flex-row-reverse')}>
+            {m.role === 'user'
+              ? <Avatar name={user?.full_name} size={28} gradient="from-emerald-500 to-blue-600" />
+              : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-purple-500/30 bg-purple-500/15"><Sparkles className="h-3.5 w-3.5 text-purple-300" /></span>}
+            <div className={cn('max-w-[85%] rounded-2xl px-4 py-3', m.role === 'user' ? 'rounded-tr-sm bg-primary text-[13px] text-primary-fg' : 'rounded-tl-sm border border-slate-800 bg-slate-900/70')}>
+              {m.role === 'user' ? m.content : <Markdown text={m.content} />}
             </div>
           </div>
-        ) : (
-          <>
-            {messages.map((message, index) => (
-              <MessageBubble key={index} message={message} />
-            ))}
-            {isLoading && (
-              <div className="flex items-center gap-2 text-slate-400">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span className="text-sm">Coach is thinking...</span>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </>
+        ))}
+        {busy && (
+          <div className="flex gap-3">
+            <span className="grid h-7 w-7 place-items-center rounded-full border border-purple-500/30 bg-purple-500/15"><Sparkles className="h-3.5 w-3.5 animate-pulse text-purple-300" /></span>
+            <div className="flex items-center gap-1 rounded-2xl rounded-tl-sm border border-slate-800 bg-slate-900/70 px-4 py-3">
+              {[0, 1, 2].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-purple-300" style={{ animationDelay: `${d * 120}ms` }} />)}
+            </div>
+          </div>
         )}
+        <div ref={endRef} />
       </div>
-
-      {/* Input */}
-      <div className="border-t border-slate-800 p-4 bg-slate-900/50">
-        {uploadingFiles.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-2">
-            {uploadingFiles.map((file, idx) => (
-              <div key={idx} className="flex items-center gap-2 px-3 py-1 bg-slate-800 rounded-lg text-sm">
-                <span className="text-slate-300">{file.name}</span>
-                <button
-                  onClick={() => setUploadingFiles(prev => prev.filter((_, i) => i !== idx))}
-                  className="text-slate-500 hover:text-slate-300"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <input
-            type="file"
-            multiple
-            onChange={handleFileUpload}
-            className="hidden"
-            id="chat-file-upload"
-            accept="image/*,.pdf"
-          />
-          <label htmlFor="chat-file-upload">
-            <Button type="button" variant="outline" size="icon" asChild>
-              <div className="cursor-pointer">
-                <Upload className="w-4 h-4" />
-              </div>
-            </Button>
-          </label>
-          <Input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyPress={handleKeyPress}
-            placeholder="Ask your AI coach anything..."
-            className="bg-slate-800 border-slate-700 text-white"
-            disabled={isLoading}
-          />
-          <Button onClick={handleSend} disabled={isLoading || (!input.trim() && uploadingFiles.length === 0)}>
-            <Send className="w-4 h-4" />
-          </Button>
+      <div className="border-t border-slate-800/80 p-3">
+        <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+          {suggestions.map((s) => (
+            <button key={s} onClick={() => send(s)} disabled={busy} className="shrink-0 rounded-full border border-slate-700/80 bg-slate-900/60 px-3 py-1 text-2xs text-slate-300 transition hover:border-purple-500/50 hover:text-slate-50">{s}</button>
+          ))}
         </div>
+        <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-end gap-2">
+          {!compact && msgs.length > 0 && <Button type="button" size="icon" variant="ghost" onClick={() => setMsgs([])} title="Clear conversation"><Trash2 className="h-3.5 w-3.5" /></Button>}
+          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+            placeholder="Ask your coach… (Enter to send)" className="input max-h-32 min-h-[38px] flex-1 resize-none py-2" />
+          <Button type="submit" variant="primary" size="icon" className="h-[38px] w-[38px]" disabled={!input.trim() || busy} aria-label="Send"><Send className="h-4 w-4" /></Button>
+        </form>
       </div>
     </div>
   );
 }
+
+export { User };

@@ -1,416 +1,257 @@
-import React, { useState, useEffect } from 'react';
-import { entities } from '@/api/entities';
-import { useQuery } from '@tanstack/react-query';
-import BreachAlert from '../components/BreachAlert';
-import { checkAccountBreach } from '../components/utils/breachDetection';
-import { format } from 'date-fns';
-import { normalizeTrades, computeStats, computeEquityCurve, computeDrawdown } from '../components/utils/tradeUtils';
-import { computePerformance } from '../components/utils/analyticsEngine';
-import AdvancedPnLCalendar from '../components/analytics/AdvancedPnLCalendar.jsx';
-import StrategyAnalysis from '../components/analytics/StrategyAnalysis';
-import AITradeAnalysis from '../components/analytics/AITradeAnalysis';
-import RiskMonitor from '../components/terminal/RiskMonitor';
-import FundamentalsPanel from '../components/terminal/FundamentalsPanel';
-import TerminalMarketWire from '../components/terminal/TerminalMarketWire';
-import TerminalInsights from '../components/terminal/TerminalInsights';
-import TerminalCorrelation from '../components/terminal/TerminalCorrelation';
-import {
-  AreaChart, Area, BarChart, Bar,
-  XAxis, YAxis, Tooltip, ResponsiveContainer
-} from 'recharts';
-import { TrendingUp, TrendingDown, BarChart3 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, ReferenceLine, ScatterChart, Scatter, ZAxis } from 'recharts';
+import { BarChart3, TrendingDown, CalendarDays, Layers, Sparkles, Trophy, Target, Activity, Gauge, Wallet, AlertTriangle, Clock } from 'lucide-react';
+import { Card, CardHeader, PageHeader, Tabs, Stat, Badge, ChartTooltip, Progress, Skeleton, Select } from '../components/ui';
+import { useEntityList, useAI } from '../lib/hooks';
+import AdvancedPnLCalendar from '../components/analytics/AdvancedPnLCalendar';
+import { tradeStats } from '../api/aiEngine';
+import { maxDrawdown } from '../lib/indicators';
+import { cn, fmtKES, fmtDate, groupBy, sum, usd } from '../lib/utils';
 
-function MetricCard({ label, value, sub, color = 'slate', tooltip }) {
-  const colorMap = {
-    slate: 'text-white', emerald: 'text-emerald-400', rose: 'text-rose-400',
-    amber: 'text-amber-400', blue: 'text-blue-400', violet: 'text-violet-400',
-  };
+const money = (v) => `${usd(v, { dp: 0, sign: true })}`;
+const ITONE = { edge: ['emerald', Trophy], leak: ['rose', AlertTriangle], timing: ['blue', Clock], psych: ['purple', Activity], risk: ['amber', Gauge] };
+
+function BreakdownChart({ data, height = 220 }) {
   return (
-    <div className="group relative p-4 bg-[#0d1117] border border-slate-800/80 rounded-sm hover:border-slate-700 transition-all">
-      <div className="text-[9px] text-slate-600 uppercase tracking-widest mb-2">{label}</div>
-      <div className={`text-lg font-bold font-mono ${colorMap[color]}`}>{value}</div>
-      {sub && <div className="text-[10px] text-slate-700 mt-1">{sub}</div>}
-      {tooltip && (
-        <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block z-10 bg-slate-900 border border-slate-700 text-[10px] text-slate-400 px-3 py-2 rounded-sm shadow-xl w-52 leading-relaxed">
-          {tooltip}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** @param {{ data: any[], dataKey: string, color: string, height?: number }} props */
-function MiniChart({ data, dataKey, color, height = 120 }) {
-  if (!data || data.length < 2) {
-    return <div style={{ height }} className="flex items-center justify-center text-[9px] text-slate-800">No data yet</div>;
-  }
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data}>
-        <defs>
-          <linearGradient id={`grad-${color.replace('#', '')}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor={color} stopOpacity={0.3} />
-            <stop offset="95%" stopColor={color} stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <Area type="monotone" dataKey={dataKey} stroke={color} strokeWidth={1.5} fill={`url(#grad-${color.replace('#', '')})`} dot={false} />
-        <Tooltip
-          contentStyle={{ background: '#0d1117', border: '1px solid #1e293b', fontSize: 10 }}
-          formatter={(v) => [`$${(Number(v) || 0).toFixed(2)}`, '']}
-          labelFormatter={() => ''}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
-  );
-}
-
-/** @param {{ trades: any[] }} props */
-function PnLHistogram({ trades }) {
-  if (!trades || trades.length === 0) return null;
-  const pnls = trades.map(t => t.pnl || 0);
-  const min = Math.min(...pnls), max = Math.max(...pnls);
-  const range = max - min || 1;
-  const bucketSize = range / 10;
-  const buckets = Array.from({ length: 10 }, (_, i) => {
-    const start = min + i * bucketSize;
-    const end = start + bucketSize;
-    const count = pnls.filter(p => p >= start && (i === 9 ? p <= end : p < end)).length;
-    return { label: `$${start.toFixed(0)}`, count, fill: start >= 0 ? '#10b981' : '#ef4444' };
-  }).filter(b => b.count > 0);
-
-  return (
-    <div className="bg-[#0d1117] border border-slate-800/80 rounded-sm p-4">
-      <div className="text-[9px] text-slate-700 uppercase tracking-widest mb-3">P&amp;L Distribution</div>
-      <ResponsiveContainer width="100%" height={120}>
-        <BarChart data={buckets}>
-          <XAxis dataKey="label" tick={{ fill: '#334155', fontSize: 9 }} axisLine={false} tickLine={false} />
-          <YAxis tick={{ fill: '#334155', fontSize: 9 }} axisLine={false} tickLine={false} />
-          <Tooltip contentStyle={{ background: '#0d1117', border: '1px solid #1e293b', fontSize: 10 }} />
-          <Bar dataKey="count" radius={[2, 2, 0, 0]} fill="#3b82f6" />
+    <div style={{ height }}>
+      <ResponsiveContainer>
+        <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16 }}>
+          <CartesianGrid horizontal={false} />
+          <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} />
+          <YAxis type="category" dataKey="k" tickLine={false} axisLine={false} width={120} />
+          <Tooltip content={<ChartTooltip formatter={(v) => money(v)} />} />
+          <ReferenceLine x={0} stroke="#8b8b8b" />
+          <Bar dataKey="net" name="Net P&L" radius={[0, 4, 4, 0]} barSize={14}>
+            {data.map((d) => <Cell key={d.k} fill={d.net >= 0 ? '#10b981' : '#f43f5e'} />)}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
   );
 }
 
-const TABS = [
-  { key: 'performance', label: 'Performance' },
-  { key: 'risk', label: 'Risk' },
-  { key: 'strategy', label: 'Strategy' },
-  { key: 'calendar', label: 'Calendar' },
-];
+export default function Analytics() {
+  const [tab, setTab] = useState('overview');
+  const [acct, setAcct] = useState('all');
+  const { data: all = [], isLoading } = useEntityList('Trade', { sort: 'entry_date' });
+  const { data: accounts = [] } = useEntityList('Account');
+  const trades = acct === 'all' ? all : all.filter((t) => t.account_id === acct);
+  const closed = useMemo(() => trades.filter((t) => t.status === 'closed').sort((a, b) => a.exit_date.localeCompare(b.exit_date)), [trades]);
+  const st = tradeStats(trades);
 
-/** @type {React.FC} */
-export default function AnalyticsPage() {
-  /** @type {[any, (v: any) => void]} */
-  const [selectedAccountId, setSelectedAccountId] = useState(null);
-  const [timeRange, setTimeRange] = useState('all');
-  /** @type {[any, (v: any) => void]} */
-  const [currentUser, setCurrentUser] = useState(null);
-  const [userLoading, setUserLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('performance');
-  const [fundamentalSymbol, setFundamentalSymbol] = useState('');
-  const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
+  const series = useMemo(() => {
+    let cum = 0, peak = 0;
+    return closed.map((t, i) => { cum += t.pnl; peak = Math.max(peak, cum); return { i: i + 1, date: t.exit_date.slice(0, 10), equity: cum, dd: cum - peak, pnl: t.pnl }; });
+  }, [closed]);
+  const mdd = maxDrawdown(series.map((s) => 100000 + s.equity));
+  const daily = useMemo(() => Object.entries(groupBy(closed, (t) => t.exit_date.slice(0, 10))).map(([d, v]) => ({ d, net: sum(v, (t) => t.pnl) })).slice(-40), [closed]);
 
-  useEffect(() => {
-    null /* TODO: replace with useAuth() */
-      .then(u => { setCurrentUser(u); setUserLoading(false); })
-      .catch(() => { setUserLoading(false); });
-    const stored = localStorage.getItem('selectedAccountId');
-    if (stored) setSelectedAccountId(stored);
-  }, []);
+  const breakdown = (key) => Object.entries(groupBy(closed, (t) => t[key] || 'Unknown'))
+    .map(([k, v]) => ({ k, net: sum(v, (t) => t.pnl), n: v.length, wr: (v.filter((t) => t.pnl > 0).length / v.length) * 100, avgR: sum(v, (t) => (t.pnl > 0 ? t.rr_ratio : -1)) / v.length }))
+    .sort((a, b) => b.net - a.net);
+  const dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((k, i) => {
+    const v = closed.filter((t) => (new Date(t.exit_date).getDay() + 6) % 7 === i);
+    return { k, net: sum(v, (t) => t.pnl), n: v.length };
+  }).filter((d) => d.n);
+  const hours = Array.from({ length: 24 }, (_, h) => { const v = closed.filter((t) => new Date(t.entry_date).getHours() === h); return { h, net: sum(v, (t) => t.pnl), n: v.length }; }).filter((x) => x.n);
 
-  const { data: accounts = [] } = useQuery({
-    queryKey: ['accounts', currentUser?.email],
-    queryFn: () => entities.Account.filter({ user_id: currentUser?.id }, '-created_date'),
-    enabled: !!currentUser?.email,
-    initialData: []
-  });
-
-  const { data: allTrades = [] } = useQuery({
-    queryKey: ['trades', currentUser?.email, accounts.map(a => a.id).join(',')],
-    queryFn: async () => {
-      const trades = await entities.Trade.list('-created_date');
-      return trades.filter(t => accounts.some(a => a.id === t.account_id));
-    },
-    enabled: !!currentUser?.email && accounts.length > 0,
-    initialData: []
-  });
-
-  // ── Loading / auth guards ──────────────────────────────────────────────
-  if (userLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-[10px] text-slate-700 uppercase tracking-widest animate-pulse">Loading terminal…</div>
-      </div>
-    );
-  }
-
-  if (!currentUser) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <div className="text-xs text-slate-600">Authentication required</div>
-          <button onClick={() => window.location.href = '/login'}
-            className="px-4 py-2 border border-slate-700 text-slate-400 text-xs rounded-sm hover:border-slate-600 transition-all">
-            Sign In
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const selectedAccount = accounts.find(a => a.id === selectedAccountId);
-
-  /** @param {any[]} trades */
-  const filterByRange = (trades) => {
-    if (customDateRange.start && customDateRange.end) {
-      const s = new Date(customDateRange.start);
-      const e = new Date(customDateRange.end); e.setHours(23, 59, 59, 999);
-      return trades.filter(t => t.entry_date && new Date(t.entry_date) >= s && new Date(t.entry_date) <= e);
-    }
-    if (timeRange === 'all') return trades;
-    const days = timeRange === '7d' ? 7 : 30;
-    const cutoff = new Date(Date.now() - days * 86400000);
-    return trades.filter(t => t.entry_date && new Date(t.entry_date) >= cutoff);
-  };
-
-  const normalized = normalizeTrades(allTrades);
-  const baseTrades = selectedAccountId
-    ? normalized.filter((t) => t.account_id === selectedAccountId && t.status === 'closed')
-    : normalized.filter((t) => t.status === 'closed');
-  const trades = filterByRange(baseTrades);
-  const allFiltered = selectedAccountId
-    ? normalized.filter((t) => t.account_id === selectedAccountId)
-    : normalized;
-
-  // Use centralized analytics engine — single source of truth
-  const perf = computePerformance(trades);
-  const { totalTrades, wins, losses, winRate, totalPnL, avgWin, avgLoss, profitFactor, expectancy, avgDurationMin } = perf;
-  const stats = computeStats(trades); // keep for legacy StrategyAnalysis / AITradeAnalysis
-
-  const rawEquity = computeEquityCurve(trades, selectedAccount?.size || 1);
-  const equityCurve = rawEquity.map((p) => ({ ...p, date: format(new Date(p.date), 'MMM d') }));
-  const drawdownData = computeDrawdown(rawEquity).map((p) => ({ ...p, date: format(new Date(p.date), 'MMM d') }));
-
-  /** @param {number} m */
-  const formatDuration = (m) => m < 60 ? `${Math.round(m)}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
-
-  const uniqueSymbols = [...new Set(allFiltered.map((t) => t.symbol).filter(Boolean))];
-  const noTrades = trades.length === 0;
+  const { data: ai, isLoading: aiLoading } = useAI('trade_analysis', { trades }, { key: [acct, trades.length], enabled: tab === 'ai' });
+  const { data: pred } = useAI('predictive', { trades }, { key: [acct, trades.length], enabled: tab === 'ai' });
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <p className="text-[9px] text-slate-700 uppercase tracking-[0.2em] mb-0.5">Traide Markets · Terminal</p>
-          <h1 className="text-xl font-bold text-white tracking-tight">Analytics</h1>
-        </div>
+      <PageHeader icon={BarChart3} eyebrow="Execution" title="Analytics" subtitle="Performance attribution: what's working, what's leaking, what's next." tone="blue"
+        actions={<Select className="h-9 w-48" value={acct} onChange={(e) => setAcct(e.target.value)} options={[{ value: 'all', label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} />} />
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {accounts.map(a => (
-            <button key={a.id}
-              onClick={() => { setSelectedAccountId(a.id); localStorage.setItem('selectedAccountId', a.id); }}
-              className={`px-3 py-1.5 text-xs border rounded-sm transition-all font-mono ${
-                selectedAccountId === a.id
-                  ? 'border-blue-500/60 bg-blue-500/10 text-blue-400'
-                  : 'border-slate-800 text-slate-600 hover:border-slate-700 hover:text-slate-300'
-              }`}>
-              {a.name}
-            </button>
-          ))}
-          {['7d', '30d', 'all'].map(r => (
-            <button key={r}
-              onClick={() => { setTimeRange(r); setCustomDateRange({ start: '', end: '' }); }}
-              className={`px-2.5 py-1 text-[10px] border rounded-sm transition-all ${
-                timeRange === r && !customDateRange.start
-                  ? 'border-slate-600 text-slate-300'
-                  : 'border-slate-800 text-slate-700 hover:border-slate-700'
-              }`}>
-              {r === 'all' ? 'All' : r}
-            </button>
-          ))}
-          <input type="date" value={customDateRange.start}
-            onChange={e => setCustomDateRange(p => ({ ...p, start: e.target.value }))}
-            className="px-2 py-1 bg-slate-900 border border-slate-800 rounded-sm text-[10px] text-slate-500 focus:outline-none" />
-          <input type="date" value={customDateRange.end}
-            onChange={e => setCustomDateRange(p => ({ ...p, end: e.target.value }))}
-            className="px-2 py-1 bg-slate-900 border border-slate-800 rounded-sm text-[10px] text-slate-500 focus:outline-none" />
-        </div>
-      </div>
+      <Tabs value={tab} onChange={setTab} tabs={[
+        { value: 'overview', label: 'Overview', icon: Activity }, { value: 'calendar', label: 'P&L Calendar', icon: CalendarDays },
+        { value: 'strategy', label: 'Strategy', icon: Layers }, { value: 'ai', label: 'AI Insights', icon: Sparkles }, { value: 'accounts', label: 'Accounts', icon: Wallet },
+      ]} />
 
-      {/* Breach alert */}
-      {selectedAccount && (
-        <BreachAlert
-          account={selectedAccount}
-          trades={baseTrades}
-          breachDetails={checkAccountBreach(selectedAccount, baseTrades)}
-        />
-      )}
-
-      {/* No account selected */}
-      {!selectedAccountId && accounts.length > 0 && (
-        <div className="p-8 bg-[#0d1117] border border-slate-800/80 rounded-sm text-center">
-          <div className="text-xs text-slate-700 mb-1">Select a portfolio above to view analytics</div>
-        </div>
-      )}
-
-      {/* No accounts at all */}
-      {accounts.length === 0 && (
-        <div className="p-8 bg-[#0d1117] border border-slate-800/80 rounded-sm text-center">
-          <div className="text-xs text-slate-700 mb-1">No portfolios found</div>
-          <div className="text-[10px] text-slate-800">Create a portfolio on the Dashboard to get started.</div>
-        </div>
-      )}
-
-      {selectedAccountId && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          {/* ── LEFT: KPI + tabs ── */}
-          <div className="xl:col-span-8 space-y-4">
-            {/* KPI strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-              <MetricCard label="Net P&L"
-                value={`${totalPnL >= 0 ? '+' : ''}$${Math.abs(totalPnL).toFixed(2)}`}
-                sub="realized"
-                color={totalPnL >= 0 ? 'emerald' : 'rose'}
-                tooltip="Cumulative realized P&L from all closed trades." />
-              <MetricCard label="Win Rate"
-                value={`${winRate.toFixed(1)}%`}
-                sub={`${wins}W · ${losses}L`}
-                color={winRate >= 50 ? 'emerald' : winRate >= 35 ? 'amber' : 'rose'}
-                tooltip="% of closed trades that were profitable." />
-              <MetricCard label="Profit Factor"
-                value={profitFactor.toFixed(2)}
-                sub="Avg W / Avg L"
-                color={profitFactor >= 1.5 ? 'emerald' : profitFactor >= 1 ? 'amber' : 'rose'}
-                tooltip=">1.5 is solid. Ratio of gross wins to gross losses." />
-              <MetricCard label="Expectancy"
-                value={`${expectancy >= 0 ? '+' : ''}$${Math.abs(expectancy).toFixed(2)}`}
-                sub="per trade"
-                color={expectancy >= 0 ? 'emerald' : 'rose'}
-                tooltip="Expected $ per trade on average." />
-              <MetricCard label="Avg Duration"
-                value={avgDurationMin > 0 ? formatDuration(avgDurationMin) : '—'}
-                sub="per trade"
-                tooltip="Average time from entry to exit across all trades." />
-              <MetricCard label="Trades" value={totalTrades} sub="closed" tooltip="Total number of closed trades." />
-            </div>
-
-            {/* Tabs */}
-            <div className="flex gap-0 border-b border-slate-800/60">
-              {TABS.map(tab => (
-                <button key={tab.key} onClick={() => setActiveTab(tab.key)}
-                  className={`px-4 py-2 text-[10px] uppercase tracking-widest transition-all border-b-2 -mb-px ${
-                    activeTab === tab.key
-                      ? 'border-blue-500 text-blue-400'
-                      : 'border-transparent text-slate-600 hover:text-slate-400'
-                  }`}>
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Empty state */}
-            {noTrades && activeTab !== 'calendar' ? (
-              <div className="p-10 bg-[#0d1117] border border-slate-800/80 rounded-sm text-center">
-                <BarChart3 className="w-6 h-6 text-slate-800 mx-auto mb-3" />
-                <div className="text-xs text-slate-700 mb-1">No closed trades in this range</div>
-                <div className="text-[10px] text-slate-800">Log 5+ trades to activate all analytics panels.</div>
-              </div>
-            ) : activeTab === 'performance' ? (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="bg-[#0d1117] border border-slate-800/80 rounded-sm p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <div className="text-[9px] text-slate-700 uppercase tracking-widest">Equity Curve</div>
-                        {equityCurve.length > 0 && (
-                          <div className="text-[10px] text-slate-600 font-mono mt-0.5">
-                            Final: <span className={equityCurve[equityCurve.length - 1]?.cumulative >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                              ${(equityCurve[equityCurve.length - 1]?.cumulative || 0).toFixed(2)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <TrendingUp className="w-4 h-4 text-slate-700" />
-                    </div>
-                    <MiniChart data={equityCurve} dataKey="cumulative" color={totalPnL >= 0 ? '#10b981' : '#ef4444'} height={160} />
-                  </div>
-                  <div className="bg-[#0d1117] border border-slate-800/80 rounded-sm p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <div className="text-[9px] text-slate-700 uppercase tracking-widest">Drawdown</div>
-                        {drawdownData.length > 0 && (
-                          <div className="text-[10px] text-rose-800 font-mono mt-0.5">
-                            Max: ${Math.abs(Math.min(...drawdownData.map((d) => d.drawdown), 0)).toFixed(2)}
-                          </div>
-                        )}
-                      </div>
-                      <TrendingDown className="w-4 h-4 text-slate-700" />
-                    </div>
-                    <MiniChart data={drawdownData} dataKey="drawdown" color="#ef4444" height={160} />
-                  </div>
-                </div>
-                <PnLHistogram trades={trades} />
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {[
-                    { label: 'Avg Win', value: `+$${avgWin.toFixed(2)}`, color: 'text-emerald-400' },
-                    { label: 'Avg Loss', value: `-$${avgLoss.toFixed(2)}`, color: 'text-rose-400' },
-                    { label: 'Largest Win', value: `+$${Math.max(...trades.map(t => t.pnl || 0), 0).toFixed(2)}`, color: 'text-emerald-400' },
-                    { label: 'Largest Loss', value: `$${Math.min(...trades.map(t => t.pnl || 0), 0).toFixed(2)}`, color: 'text-rose-400' },
-                  ].map(m => (
-                    <div key={m.label} className="p-3 bg-[#0d1117] border border-slate-800/80 rounded-sm">
-                      <div className="text-[9px] text-slate-700 uppercase tracking-widest mb-1.5">{m.label}</div>
-                      <div className={`text-sm font-mono font-bold ${m.color}`}>{m.value}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : activeTab === 'risk' ? (
-              <div className="space-y-4">
-                <RiskMonitor trades={allFiltered} account={selectedAccount} />
-                <AITradeAnalysis trades={trades} stats={stats} />
-              </div>
-            ) : activeTab === 'strategy' ? (
-              <StrategyAnalysis trades={trades} />
-            ) : activeTab === 'calendar' ? (
-              <AdvancedPnLCalendar trades={trades} />
-            ) : null}
+      {tab === 'overview' && (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            {isLoading ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[104px]" />) : <>
+              <Stat label="Net P&L" value={money(st.net)} valueClass={st.net >= 0 ? 'text-emerald-400' : 'text-rose-400'} icon={Wallet} tone="emerald" />
+              <Stat label="Win rate" value={`${st.winRate.toFixed(1)}%`} sub={`${st.wins}/${st.closed}`} icon={Target} />
+              <Stat label="Profit factor" value={Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞'} icon={Gauge} tone="purple" />
+              <Stat label="Expectancy" value={money(st.expectancy)} sub="per trade" icon={Activity} tone="cyan" />
+              <Stat label="Max drawdown" value={`${mdd.toFixed(2)}%`} sub="on 100K base" icon={TrendingDown} tone="rose" />
+              <Stat label="Best / worst" value={`${money(st.best?.pnl ?? 0)}`} sub={`worst ${money(st.worst?.pnl ?? 0)}`} icon={Trophy} tone="amber" />
+            </>}
           </div>
+          <div className="grid gap-4 xl:grid-cols-3">
+            <Card className="xl:col-span-2">
+              <CardHeader label="Cumulative" title="Equity & drawdown" icon={Activity} iconTone="text-emerald-400" />
+              <div className="h-[230px] px-2 pt-3">
+                <ResponsiveContainer>
+                  <AreaChart data={series} syncId="eq" margin={{ left: 0, right: 8 }}>
+                    <defs><linearGradient id="ae" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3b82f6" stopOpacity={0.4} /><stop offset="100%" stopColor="#3b82f6" stopOpacity={0} /></linearGradient></defs>
+                    <CartesianGrid vertical={false} />
+                    <XAxis dataKey="i" tickLine={false} axisLine={false} hide />
+                    <YAxis tickLine={false} axisLine={false} width={50} tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} />
+                    <Tooltip content={<ChartTooltip formatter={(v) => money(v)} labelFormatter={(l) => `Trade #${l}`} />} />
+                    <Area type="monotone" dataKey="equity" name="Equity" stroke="#60a5fa" strokeWidth={2} fill="url(#ae)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="h-[100px] px-2 pb-3">
+                <ResponsiveContainer>
+                  <AreaChart data={series} syncId="eq" margin={{ left: 0, right: 8 }}>
+                    <defs><linearGradient id="ad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f43f5e" stopOpacity={0} /><stop offset="100%" stopColor="#f43f5e" stopOpacity={0.4} /></linearGradient></defs>
+                    <XAxis dataKey="i" tickLine={false} axisLine={false} />
+                    <YAxis tickLine={false} axisLine={false} width={50} tickFormatter={(v) => `${(v / 1000).toFixed(1)}k`} />
+                    <Tooltip content={<ChartTooltip formatter={(v) => money(v)} labelFormatter={(l) => `Trade #${l}`} />} />
+                    <Area type="monotone" dataKey="dd" name="Drawdown" stroke="#f43f5e" strokeWidth={1.5} fill="url(#ad)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+            <Card>
+              <CardHeader label="Distribution" title="R-multiple outcomes" icon={BarChart3} />
+              <div className="h-[330px] px-2 py-3">
+                <ResponsiveContainer>
+                  <ScatterChart margin={{ left: 0, right: 8 }}>
+                    <CartesianGrid />
+                    <XAxis dataKey="i" name="Trade" tickLine={false} axisLine={false} />
+                    <YAxis dataKey="pnl" name="P&L" tickLine={false} axisLine={false} width={44} tickFormatter={(v) => `${(v / 1000).toFixed(1)}k`} />
+                    <ZAxis range={[30, 30]} />
+                    <ReferenceLine y={0} stroke="#8b8b8b" />
+                    <Tooltip content={<ChartTooltip formatter={(v, k) => (k === 'pnl' ? money(v) : v)} />} />
+                    <Scatter data={series}>{series.map((s) => <Cell key={s.i} fill={s.pnl >= 0 ? '#10b981' : '#f43f5e'} fillOpacity={0.8} />)}</Scatter>
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+          </div>
+          <Card>
+            <CardHeader label="Daily" title="Daily net P&L" icon={CalendarDays} />
+            <div className="h-[200px] px-2 py-3">
+              <ResponsiveContainer>
+                <BarChart data={daily} margin={{ left: 0, right: 8 }}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="d" tickLine={false} axisLine={false} tickFormatter={(d) => fmtDate(d)} minTickGap={30} />
+                  <YAxis tickLine={false} axisLine={false} width={50} tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} />
+                  <Tooltip content={<ChartTooltip formatter={(v) => money(v)} labelFormatter={(l) => fmtDate(l, { weekday: 'short', day: 'numeric', month: 'short' })} />} />
+                  <ReferenceLine y={0} stroke="#8b8b8b" />
+                  <Bar dataKey="net" name="Net" radius={[3, 3, 0, 0]}>{daily.map((d) => <Cell key={d.d} fill={d.net >= 0 ? '#10b981' : '#f43f5e'} />)}</Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+        </>
+      )}
 
-          {/* ── RIGHT SIDEBAR ── */}
-          <div className="xl:col-span-4 space-y-4">
-            <RiskMonitor trades={allFiltered} account={selectedAccount} />
-            <TerminalMarketWire />
+      {tab === 'calendar' && <Card className="p-4 sm:p-5"><AdvancedPnLCalendar trades={trades} /></Card>}
 
-            {/* Fundamentals */}
-            <div className="bg-[#0d1117] border border-slate-800/80 rounded-sm p-3">
-              <div className="text-[9px] text-slate-700 uppercase tracking-widest mb-2">Fundamentals</div>
-              <div className="flex gap-1.5 flex-wrap mb-2">
-                {uniqueSymbols.slice(0, 5).map(sym => (
-                  <button key={sym} onClick={() => setFundamentalSymbol(sym)}
-                    className={`text-[9px] px-2 py-0.5 border rounded-sm transition-all font-mono ${
-                      fundamentalSymbol === sym ? 'border-slate-600 text-slate-300' : 'border-slate-800 text-slate-700 hover:border-slate-700'
-                    }`}>
-                    {sym}
-                  </button>
+      {tab === 'strategy' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {[['setup_type', 'By setup', Layers], ['session', 'By session', Clock], ['symbol', 'By instrument', BarChart3], ['emotions', 'By emotion', Activity]].map(([k, l, I]) => {
+            const d = breakdown(k);
+            return (
+              <Card key={k}>
+                <CardHeader label="Attribution" title={l} icon={I} />
+                <div className="p-3"><BreakdownChart data={d} height={Math.max(160, d.length * 30)} /></div>
+                <div className="overflow-x-auto border-t border-slate-800/70">
+                  <table className="w-full text-xs">
+                    <thead><tr className="label text-left">{['', 'Trades', 'Win %', 'Net'].map((h) => <th key={h} className="px-4 py-2 font-semibold">{h}</th>)}</tr></thead>
+                    <tbody>{d.map((r) => (
+                      <tr key={r.k} className="border-t border-slate-800/40">
+                        <td className="px-4 py-2 text-slate-200">{r.k}</td>
+                        <td className="num px-4 py-2 text-slate-400">{r.n}</td>
+                        <td className="px-4 py-2"><div className="flex items-center gap-2"><Progress value={r.wr} tone={r.wr >= 50 ? 'emerald' : 'rose'} className="w-16" /><span className="num text-slate-300">{r.wr.toFixed(0)}%</span></div></td>
+                        <td className={cn('num px-4 py-2 font-medium', r.net >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{money(r.net)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </Card>
+            );
+          })}
+          <Card>
+            <CardHeader label="Timing" title="Day of week" icon={CalendarDays} />
+            <div className="p-3"><BreakdownChart data={dow} height={200} /></div>
+          </Card>
+          <Card>
+            <CardHeader label="Timing" title="Entry hour (local)" icon={Clock} />
+            <div className="h-[230px] p-3">
+              <ResponsiveContainer>
+                <BarChart data={hours}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="h" tickLine={false} axisLine={false} tickFormatter={(h) => `${h}:00`} />
+                  <YAxis tickLine={false} axisLine={false} width={44} tickFormatter={(v) => `${(v / 1000).toFixed(1)}k`} />
+                  <Tooltip content={<ChartTooltip formatter={(v) => money(v)} labelFormatter={(h) => `${h}:00`} />} />
+                  <Bar dataKey="net" name="Net" radius={[3, 3, 0, 0]}>{hours.map((d) => <Cell key={d.h} fill={d.net >= 0 ? '#10b981' : '#f43f5e'} />)}</Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {tab === 'ai' && (
+        <div className="grid gap-4 xl:grid-cols-3">
+          <Card className="xl:col-span-2">
+            <CardHeader label="AI trade analysis" title="What your data says" icon={Sparkles} iconTone="text-purple-400" actions={<Badge tone="purple">{trades.length} trades analysed</Badge>} />
+            <div className="grid gap-3 p-4 md:grid-cols-2">
+              {aiLoading && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-28" />)}
+              {ai?.insights.map((ins) => {
+                const [tone, Icon] = ITONE[ins.type] || ['blue', Sparkles];
+                return (
+                  <div key={ins.title} className={cn('rounded-xl border p-4', { emerald: 'border-emerald-500/20 bg-emerald-500/[.04]', rose: 'border-rose-500/20 bg-rose-500/[.04]', blue: 'border-blue-500/20 bg-blue-500/[.04]', purple: 'border-purple-500/20 bg-purple-500/[.04]', amber: 'border-amber-500/20 bg-amber-500/[.04]' }[tone])}>
+                    <div className="flex items-center gap-2"><Icon className={cn('h-4 w-4', `text-${tone}-400`)} /><Badge tone={tone}>{ins.type}</Badge></div>
+                    <p className="mt-2 text-[13px] font-semibold text-slate-50">{ins.title}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-400">{ins.body}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader label="Predictive" title="Next-week projection" icon={Target} iconTone="text-cyan-400" />
+            {!pred ? <div className="space-y-3 p-4"><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : (
+              <div className="space-y-4 p-4">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-center">
+                  <p className="label">Expected weekly P&L</p>
+                  <p className={cn('num mt-1 text-3xl font-bold', pred.expectedWeekly >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{money(pred.expectedWeekly)}</p>
+                  <p className="num mt-1 text-2xs text-slate-500">80% band: {money(pred.range[0])} → {money(pred.range[1])}</p>
+                </div>
+                {[['Probability of a green week', pred.probProfitableWeek, 'emerald'], ['Risk of ruin (est.)', pred.riskOfRuin, 'rose']].map(([l, v, t]) => (
+                  <div key={l}><div className="mb-1.5 flex justify-between text-xs"><span className="text-slate-400">{l}</span><span className="num text-slate-200">{v.toFixed(0)}%</span></div><Progress value={v} tone={t} height="h-2" /></div>
                 ))}
-                <input value={fundamentalSymbol} onChange={e => setFundamentalSymbol(e.target.value.toUpperCase())}
-                  placeholder="Type symbol…"
-                  className="flex-1 min-w-0 px-2 py-0.5 text-[9px] bg-slate-900 border border-slate-800 rounded-sm text-slate-400 placeholder-slate-800 focus:outline-none" />
+                <p className="text-2xs leading-relaxed text-slate-500">Based on ~{pred.tradesPerWeek} trades/week at your historical expectancy and variance. A statistical projection, not a promise.</p>
               </div>
-              {fundamentalSymbol && (
-                <FundamentalsPanel
-                  symbol={fundamentalSymbol}
-                  assetType={allFiltered.find(t => t.symbol === fundamentalSymbol)?.asset_type || 'stocks'}
-                />
-              )}
-            </div>
+            )}
+          </Card>
+        </div>
+      )}
 
-            <TerminalCorrelation selectedPairs={uniqueSymbols.slice(0, 4)} />
-            <TerminalInsights symbol={fundamentalSymbol || uniqueSymbols[0]} timeframe="1h" />
-          </div>
+      {tab === 'accounts' && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {accounts.map((a) => {
+            const at = all.filter((t) => t.account_id === a.id && t.status === 'closed');
+            const net = sum(at, (t) => t.pnl);
+            const bal = a.size + net;
+            const target = a.demo_type === '2phase' ? (a.current_phase === '2' ? a.profit_target_phase2 : a.profit_target_phase1) : null;
+            const gainPct = (net / a.size) * 100;
+            const ddUsed = Math.max(0, ((a.highest_balance ?? a.size) - bal) / a.size * 100);
+            return (
+              <Card key={a.id} className="p-5">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-semibold text-slate-50">{a.name}</p>
+                  <Badge tone={a.type === 'Live' ? 'emerald' : a.type === 'Demo' ? 'blue' : 'slate'}>{a.type}</Badge>
+                  {a.demo_type === '2phase' && <Badge tone="purple">Phase {a.current_phase}</Badge>}
+                </div>
+                <p className="num mt-3 text-2xl font-bold text-slate-50">{usd(bal, { dp: 0 })}</p>
+                <p className={cn('num text-xs', net >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{money(net)} ({gainPct.toFixed(2)}%) · {at.length} trades</p>
+                <div className="mt-4 space-y-3">
+                  {target && <div><div className="mb-1 flex justify-between text-2xs"><span className="text-slate-500">Profit target {target}%</span><span className="num text-slate-300">{Math.max(0, gainPct).toFixed(2)}%</span></div><Progress value={Math.max(0, gainPct)} max={target} tone="emerald" /></div>}
+                  <div><div className="mb-1 flex justify-between text-2xs"><span className="text-slate-500">Max drawdown {a.max_drawdown_percent}%</span><span className="num text-slate-300">{ddUsed.toFixed(2)}% used</span></div><Progress value={ddUsed} max={a.max_drawdown_percent} tone={ddUsed / a.max_drawdown_percent > 0.7 ? 'rose' : 'amber'} /></div>
+                  <div className="flex justify-between text-2xs"><span className="text-slate-500">Daily limit</span><span className="num text-slate-300">{a.daily_drawdown_percent}% · ${fmtKES((a.size * a.daily_drawdown_percent) / 100, { dp: 0 })}</span></div>
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>

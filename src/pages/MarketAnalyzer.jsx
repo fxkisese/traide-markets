@@ -1,232 +1,132 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { InvokeLLM } from '@/api/llm';
-import { RefreshCw, Search, AlertTriangle, Clock, TrendingUp } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import FundamentalScoreCard from '@/components/stocks/FundamentalScoreCard';
-import MetricCards from '@/components/stocks/MetricCards';
-import AIExplanation from '@/components/stocks/AIExplanation';
-import ModeSelector from '@/components/stocks/ModeSelector';
-import { computeScore } from '@/components/stocks/scoringEngine';
+import { useMemo, useState } from 'react';
+import { ComposedChart, Line, Bar, XAxis, YAxis, ResponsiveContainer, ReferenceLine, CartesianGrid, Cell, Tooltip } from 'recharts';
+import { ScanSearch, Activity, Layers, Target, Gauge } from 'lucide-react';
+import { Card, CardHeader, PageHeader, Select, Badge, ChartTooltip } from '../components/ui';
+import AdvancedPriceChart from '../components/market/AdvancedPriceChart';
+import LivePriceDisplay from '../components/market/LivePriceDisplay';
+import { generateHistory } from '../components/market/priceEngine';
+import { useLivePrice } from '../components/market/useLivePrice';
+import { NSE_STOCKS, GLOBAL_SYMBOLS, STOCK_MAP, GLOBAL_MAP } from '../components/nse/nseData';
+import { rsi, macd, sma, ema, atr, bollinger, detectZones, returns, stdev } from '../lib/indicators';
+import { cn, fmtNum } from '../lib/utils';
 
-const DEFAULT_INSTRUMENTS = {
-  forex: ['EURUSD', 'GBPUSD', 'USDJPY'],
-  stocks: ['AAPL', 'MSFT', 'GOOGL'],
-  commodities: ['XAUUSD', 'XAGUSD', 'CL'],
-  indices: ['SPX', 'NDX', 'DJI'],
-  crypto: ['BTCUSD', 'ETHUSD'],
-};
+const ALL = [...NSE_STOCKS.map((s) => ({ value: s.ticker, label: `${s.ticker} · ${s.name}` })), ...GLOBAL_SYMBOLS.map((g) => ({ value: g.ticker, label: `${g.ticker} · ${g.name}` }))];
 
-const REFRESH_INTERVAL = 5 * 60 * 1000;
-
-function SkeletonLoader() {
-  return (
-    <div className="space-y-4 animate-pulse">
-      <div className="bg-slate-800/60 rounded-sm h-52 w-full" />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {[...Array(4)].map((_, i) => (
-          <div key={i} className="bg-slate-800/60 rounded-sm h-40 w-full" />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export default function MarketAnalyzerPage() {
-  const [ticker, setTicker] = useState('AAPL');
-  const [inputVal, setInputVal] = useState('AAPL');
-  const [mode, setMode] = useState('hybrid');
-  const [fundamentals, setFundamentals] = useState(null);
-  const lastValidDataRef = useRef(null);
-  const [aiSummary, setAiSummary] = useState('');
-  const lastValidSummaryRef = useRef('');
-  const [firstLoading, setFirstLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [hasError, setHasError] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(null);
-  const [scoreAnim, setScoreAnim] = useState(false);
-  const [nextRefreshIn, setNextRefreshIn] = useState(REFRESH_INTERVAL / 1000);
-  const isFetchingRef = useRef(false);
-  const intervalRef = useRef(null);
-  const countdownRef = useRef(null);
-  const isTabActiveRef = useRef(true);
-
-  const fetchFundamentals = useCallback(async (isAutoRefresh = false) => {
-    if (isFetchingRef.current) return;
-    isFetchingRef.current = true;
-    const hasExistingData = lastValidDataRef.current !== null;
-    if (!hasExistingData) setFirstLoading(true);
-    else if (isAutoRefresh) setRefreshing(true);
-
-    try {
-      const result = await InvokeLLM({
-        prompt: `Fetch REAL fundamental data for instrument: ${ticker}. Detect if this is a stock, forex pair, commodity, index, or crypto. Adapt the metrics accordingly. For non-stocks, use relevant metrics (e.g., forex: spread dynamics, commodities: supply/demand, crypto: network activity). Return JSON with available fields, null for unavailable.`,
-        add_context_from_internet: true,
-        response_json_schema: {
-          type: 'object',
-          properties: {
-            companyName: { type: 'string' },
-            sector: { type: 'string' },
-            revenueGrowthYoY: { type: 'number' },
-            revenueTTM: { type: 'number' },
-            epsTTM: { type: 'number' },
-            epsGrowthYoY: { type: 'number' },
-            netProfitMargin: { type: 'number' },
-            freeCashFlow: { type: 'number' },
-            debtToEquity: { type: 'number' },
-            roe: { type: 'number' },
-            peRatio: { type: 'number' },
-            pegRatio: { type: 'number' },
-            priceToBook: { type: 'number' },
-            evEbitda: { type: 'number' },
-            earningsSurprises: { type: 'array', items: { type: 'number' } },
-            institutionalOwnershipChange: { type: 'number' },
-            insiderActivity: { type: 'string' },
-            industryAvgPE: { type: 'number' },
-            forwardPEGrowth: { type: 'number' },
-            marginExpansion: { type: 'number' },
-          },
-        },
-      });
-
-      lastValidDataRef.current = result;
-      setFundamentals(result);
-      setHasError(false);
-      setLastUpdated(new Date());
-      setScoreAnim(true);
-      setTimeout(() => setScoreAnim(false), 800);
-
-      try {
-        const score = computeScore(result, mode);
-        const summaryResult = await InvokeLLM({
-          prompt: `Write a 3-5 sentence fundamental analysis summary for ${result.companyName || ticker}. Fundamental score: ${score.total ?? 'N/A'}/100 in ${mode} mode. Be retail-friendly, under 120 words.`,
-        });
-        const text = typeof summaryResult === 'string' ? summaryResult : (summaryResult?.content || summaryResult?.text || '');
-        lastValidSummaryRef.current = text;
-        setAiSummary(text);
-      } catch (summaryErr) {
-        if (lastValidSummaryRef.current) setAiSummary(lastValidSummaryRef.current);
-      }
-    } catch (err) {
-      if (lastValidDataRef.current !== null) {
-        setFundamentals(lastValidDataRef.current);
-        if (lastValidSummaryRef.current) setAiSummary(lastValidSummaryRef.current);
-      } else {
-        setHasError(true);
-      }
-    } finally {
-      isFetchingRef.current = false;
-      setFirstLoading(false);
-      setRefreshing(false);
-      setNextRefreshIn(REFRESH_INTERVAL / 1000);
-    }
-  }, [ticker, mode]);
-
-  useEffect(() => {
-    setHasError(false);
-    setAiSummary('');
-    lastValidSummaryRef.current = '';
-    fetchFundamentals(false);
-  }, [ticker]);
-
-  useEffect(() => {
-    const handleVisibility = () => {
-      isTabActiveRef.current = !document.hidden;
-      if (!document.hidden) setNextRefreshIn(REFRESH_INTERVAL / 1000);
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    intervalRef.current = setInterval(() => {
-      if (isTabActiveRef.current && !isFetchingRef.current) fetchFundamentals(true);
-    }, REFRESH_INTERVAL);
-    countdownRef.current = setInterval(() => {
-      if (isTabActiveRef.current) setNextRefreshIn(prev => (prev <= 1 ? REFRESH_INTERVAL / 1000 : prev - 1));
-    }, 1000);
-    return () => {
-      clearInterval(intervalRef.current);
-      clearInterval(countdownRef.current);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [fetchFundamentals]);
-
-  const displayData = fundamentals ?? lastValidDataRef.current;
-  const score = displayData ? computeScore(displayData, mode) : null;
-  const isFirstLoad = firstLoading && displayData === null;
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    const t = inputVal.trim().toUpperCase();
-    if (t && t !== ticker) {
-      lastValidDataRef.current = null;
-      setFundamentals(null);
-      setTicker(t);
-    }
-  };
-
-  const allDefaults = Object.values(DEFAULT_INSTRUMENTS).flat();
+export default function MarketAnalyzer() {
+  const [sym, setSym] = useState('EQTY');
+  const q = useLivePrice(sym);
+  const dp = GLOBAL_MAP[sym]?.dp ?? 2;
+  const a = useMemo(() => {
+    const h = generateHistory(sym);
+    const c = h.map((x) => x.close);
+    const r = rsi(c), m = macd(c), bb = bollinger(c).at(-1), at = atr(h).at(-1);
+    const vol = stdev(returns(c.slice(-30))) * Math.sqrt(252) * 100;
+    const zones = detectZones(h.slice(-90));
+    const last = c.at(-1);
+    const pivots = (() => { const y = h.at(-2); const p = (y.high + y.low + y.close) / 3; return { P: p, R1: 2 * p - y.low, S1: 2 * p - y.high, R2: p + (y.high - y.low), S2: p - (y.high - y.low) }; })();
+    const sig = [
+      ['Price vs SMA 20', last > sma(c, 20).at(-1)], ['Price vs SMA 50', last > sma(c, 50).at(-1)], ['Price vs SMA 200', last > sma(c, 200).at(-1)],
+      ['EMA 12 > EMA 26', ema(c, 12).at(-1) > ema(c, 26).at(-1)], ['MACD > signal', m.at(-1).hist > 0], ['RSI > 50', r.at(-1) > 50],
+    ];
+    const bulls = sig.filter((s) => s[1]).length;
+    const sub = h.slice(-90).map((x, i) => ({ date: x.date, rsi: r[r.length - 90 + i], hist: m[m.length - 90 + i].hist, macd: m[m.length - 90 + i].macd, signal: m[m.length - 90 + i].signal }));
+    return { r: r.at(-1), m: m.at(-1), bb, at, vol, zones, pivots, sig, bulls, sub, last };
+  }, [sym]);
+  const verdict = a.bulls >= 5 ? ['Strong bullish', 'emerald'] : a.bulls >= 4 ? ['Bullish', 'emerald'] : a.bulls <= 1 ? ['Strong bearish', 'rose'] : a.bulls <= 2 ? ['Bearish', 'rose'] : ['Neutral', 'amber'];
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex-1 min-w-0">
-          <p className="text-[9px] text-slate-700 uppercase tracking-[0.2em] mb-0.5">Traide Markets · Analysis</p>
-          <h1 className="text-xl font-bold text-white tracking-tight">Market Analyzer</h1>
-          <p className="text-[10px] text-slate-600 flex items-center gap-1.5 mt-0.5">
-            <Clock className="w-3 h-3" />
-            Multi-market research · auto-refresh in {nextRefreshIn}s
-          </p>
-        </div>
+    <div className="space-y-4">
+      <PageHeader icon={ScanSearch} eyebrow="Intelligence" title="Market Analyzer" subtitle="Deep technical read on any instrument: structure, momentum, volatility, levels" tone="blue"
+        actions={<Select className="w-72" value={sym} onChange={(e) => setSym(e.target.value)} options={ALL} />} />
 
-        <form onSubmit={handleSearch} className="flex gap-2">
-          <Input value={inputVal} onChange={e => setInputVal(e.target.value.toUpperCase())} placeholder="Symbol" className="bg-slate-800 border-slate-700 text-white w-28 uppercase" maxLength={10} />
-          <Button type="submit" size="sm" className="bg-blue-600 hover:bg-blue-700"><Search className="w-4 h-4" /></Button>
-        </form>
+      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+        <Card>
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800/70 p-4">
+            <div><p className="label">{STOCK_MAP[sym]?.sector ?? GLOBAL_MAP[sym]?.asset}</p><p className="mt-0.5 text-lg font-semibold text-slate-50">{STOCK_MAP[sym]?.name ?? GLOBAL_MAP[sym]?.name}</p></div>
+            <LivePriceDisplay ticker={sym} size="lg" />
+          </div>
+          <div className="p-4">
+            <AdvancedPriceChart ticker={sym} height={340} zones={a.zones} levels={[{ value: a.pivots.R1, label: 'R1', color: '#f43f5e' }, { value: a.pivots.S1, label: 'S1', color: '#10b981' }]} />
+            <div className="mt-2 h-[110px]">
+              <p className="label mb-1">RSI 14</p>
+              <ResponsiveContainer>
+                <ComposedChart data={a.sub} margin={{ right: 60 }}>
+                  <ReferenceLine y={70} stroke="#f43f5e" strokeDasharray="3 3" strokeOpacity={0.5} />
+                  <ReferenceLine y={30} stroke="#10b981" strokeDasharray="3 3" strokeOpacity={0.5} />
+                  <XAxis dataKey="date" hide />
+                  <YAxis domain={[0, 100]} hide />
+                  <Tooltip content={<ChartTooltip formatter={(v) => v?.toFixed(1)} />} />
+                  <Line dataKey="rsi" name="RSI" stroke="#c084fc" dot={false} strokeWidth={1.5} isAnimationActive={false} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="mt-2 h-[110px]">
+              <p className="label mb-1">MACD 12/26/9</p>
+              <ResponsiveContainer>
+                <ComposedChart data={a.sub} margin={{ right: 60 }}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="date" hide />
+                  <YAxis hide />
+                  <Tooltip content={<ChartTooltip formatter={(v) => v?.toFixed(3)} />} />
+                  <Bar dataKey="hist" name="Hist" isAnimationActive={false}>{a.sub.map((d) => <Cell key={d.date} fill={d.hist >= 0 ? '#10b98199' : '#f43f5e99'} />)}</Bar>
+                  <Line dataKey="macd" name="MACD" stroke="#60a5fa" dot={false} strokeWidth={1.3} isAnimationActive={false} />
+                  <Line dataKey="signal" name="Signal" stroke="#fbbf24" dot={false} strokeWidth={1.3} isAnimationActive={false} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </Card>
 
-        <div className="flex items-center gap-1.5 text-xs text-slate-500">
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-blue-400' : ''}`} />
-          {refreshing ? <span className="text-blue-400">Updating...</span> : lastUpdated ? <span className="hidden sm:inline">{lastUpdated.toLocaleTimeString()}</span> : null}
+        <div className="space-y-4">
+          <Card className="p-5 text-center">
+            <p className="label">Technical consensus</p>
+            <p className={cn('mt-2 text-2xl font-bold', verdict[1] === 'emerald' ? 'text-emerald-400' : verdict[1] === 'rose' ? 'text-rose-400' : 'text-amber-400')}>{verdict[0]}</p>
+            <div className="mx-auto mt-3 flex max-w-[220px] gap-1">{a.sig.map((s, i) => <span key={i} className={cn('h-2 flex-1 rounded-full', s[1] ? 'bg-emerald-500' : 'bg-rose-500')} />)}</div>
+            <p className="num mt-2 text-xs text-slate-500">{a.bulls} of {a.sig.length} signals bullish</p>
+          </Card>
+          <Card>
+            <CardHeader label="Signals" title="Indicator checklist" icon={Activity} />
+            <div className="divide-y divide-slate-800/50">
+              {a.sig.map(([l, v]) => <div key={l} className="flex items-center justify-between px-4 py-2 text-xs"><span className="text-slate-400">{l}</span><Badge tone={v ? 'emerald' : 'rose'}>{v ? 'bullish' : 'bearish'}</Badge></div>)}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader label="Levels" title="Daily pivots" icon={Target} iconTone="text-amber-400" />
+            <div className="space-y-1 p-3">
+              {['R2', 'R1', 'P', 'S1', 'S2'].map((k) => {
+                const v = a.pivots[k];
+                const near = q && Math.abs(q.price - v) / v < 0.005;
+                return (
+                  <div key={k} className={cn('flex items-center justify-between rounded-md px-3 py-1.5 text-xs', near ? 'bg-amber-500/10 ring-1 ring-amber-500/30' : 'bg-slate-950/40')}>
+                    <span className={cn('font-semibold', k.startsWith('R') ? 'text-rose-400' : k.startsWith('S') ? 'text-emerald-400' : 'text-slate-300')}>{k}</span>
+                    <span className="num text-slate-200">{fmtNum(v, dp)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader label="Volatility" title="Risk metrics" icon={Gauge} iconTone="text-rose-400" />
+            <div className="grid grid-cols-2 gap-2 p-3 text-xs">
+              {[['RSI', a.r.toFixed(1)], ['ATR 14', fmtNum(a.at, dp)], ['Ann. vol (30d)', `${a.vol.toFixed(1)}%`], ['BB width', `${(((a.bb.upper - a.bb.lower) / a.bb.mid) * 100).toFixed(2)}%`]].map(([l, v]) => (
+                <div key={l} className="rounded-lg bg-slate-950/50 p-2.5"><p className="label !text-xxs">{l}</p><p className="num mt-0.5 font-semibold text-slate-100">{v}</p></div>
+              ))}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader label="Structure" title="Detected zones" icon={Layers} />
+            <div className="space-y-1.5 p-3">
+              {a.zones.map((z, i) => (
+                <div key={i} className="flex items-center gap-2 text-xs">
+                  <Badge tone={z.type === 'demand' ? 'emerald' : 'rose'}>{z.type}</Badge>
+                  <span className="num text-slate-300">{fmtNum(z.price_low, dp)} – {fmtNum(z.price_high, dp)}</span>
+                  <span className="ml-auto text-2xs text-slate-500">{z.date.slice(5)}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
         </div>
       </div>
-
-      {/* Quick picks */}
-      <div className="flex gap-1 flex-wrap">
-        {allDefaults.map(t => (
-          <button key={t} onClick={() => { if (t !== ticker) { lastValidDataRef.current = null; setFundamentals(null); setTicker(t); setInputVal(t); } }}
-            className={`px-2.5 py-1 rounded-sm text-[10px] font-mono transition-colors ${ticker === t ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      <ModeSelector mode={mode} onChange={setMode} />
-
-      {hasError && !fundamentals && (
-        <div className="flex items-center gap-3 bg-amber-950/20 border border-amber-800/30 rounded-sm px-4 py-3 text-sm text-amber-300">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-          <span>Could not load data for <strong>{ticker}</strong>. Retrying in {nextRefreshIn}s.</span>
-        </div>
-      )}
-
-      {lastUpdated && !hasError && (
-        <div className="flex items-center gap-1.5 text-xs text-slate-600">
-          <Clock className="w-3 h-3" />
-          Last updated: {lastUpdated.toLocaleTimeString()}
-        </div>
-      )}
-
-      {isFirstLoad ? <SkeletonLoader /> : displayData && score ? (
-        <>
-          <FundamentalScoreCard score={score} company={displayData.companyName || ticker} sector={displayData.sector} mode={mode} animate={scoreAnim} lastUpdated={lastUpdated} />
-          <MetricCards fundamentals={displayData} mode={mode} score={score} />
-          <AIExplanation summary={aiSummary} loading={refreshing && !aiSummary} />
-        </>
-      ) : firstLoading ? <SkeletonLoader /> : (
-        <div className="text-center py-20 border border-slate-800/60 rounded-sm bg-[#0d1117]">
-          <TrendingUp className="w-8 h-8 text-slate-800 mx-auto mb-3" />
-          <div className="text-xs text-slate-700 mb-1">Search any market to begin analysis</div>
-          <div className="text-[10px] text-slate-800">Stocks · Forex · Commodities · Indices · Crypto</div>
-        </div>
-      )}
     </div>
   );
 }
