@@ -15,3 +15,4 @@ export const ENTITY_NAMES = impl.ENTITY_NAMES;
 export const exportAll = async () => impl.exportAll();
 export const importAll = async (data) => impl.importAll(data);
 export const resetAll = () => { if (IS_LOCAL) local.resetAll(); };
+export const getProfiles = async (emails) => (IS_LOCAL ? {} : remote.getProfiles(emails));

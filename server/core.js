@@ -262,10 +262,10 @@ export function createApi({ db, adminEmails = [], secureCookies = true }) {
     for (const data of items) {
       if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, 'Each record must be an object.');
       const { set, extra } = split(cols, data);
-      if (!admin) {
-        if (cols.has('user_email') && ent.name !== 'SocialNotification') set.user_email = user.email;
-        if (IDENTITY_FIELD[ent.name]) set[IDENTITY_FIELD[ent.name]] = user.email;
-      }
+      // Who did this: forced for normal users, filled in when missing for admins.
+      const own = (field) => { if (!admin || !set[field]) set[field] = user.email; };
+      if (cols.has('user_email') && ent.name !== 'SocialNotification') own('user_email');
+      if (IDENTITY_FIELD[ent.name]) own(IDENTITY_FIELD[ent.name]);
       if (typeof data.id === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(data.id)) set.id = data.id;
       set.created_by = user.email;
       set.extra = JSON.stringify(extra);
@@ -352,10 +352,21 @@ export function createApi({ db, adminEmails = [], secureCookies = true }) {
         if (id && method === 'PATCH') return { status: 200, body: await update(ent, user, id, body) };
         if (id && method === 'DELETE') return { status: 200, body: await remove(ent, user, id) };
       }
+      if (seg[0] === 'users' && seg[1] === 'profiles' && method === 'GET') {
+        // Public display names for authors shown in Community. Never returns anything private.
+        const user = await currentUser(headers);
+        if (!user) fail(401, 'Not signed in.');
+        const emails = [...new Set(String(query.emails || '').split(',').map((e) => e.trim().toLowerCase()).filter(isEmail))].slice(0, 200);
+        if (!emails.length) return { status: 200, body: {} };
+        const rows = await db(`select email, full_name, username, profile_picture from app_user where email = any($1)`, [emails]);
+        return { status: 200, body: Object.fromEntries(rows.map((r) => [r.email, { full_name: r.full_name || r.username || r.email.split('@')[0], username: r.username || r.email.split('@')[0], profile_picture: r.profile_picture }])) };
+      }
       if (seg[0] === 'health') return { status: 200, body: { ok: true } };
       fail(404, 'Not found');
     } catch (e) {
       if (e instanceof HttpError) return { status: e.status, body: { error: e.message } };
+      // Postgres "bad value" errors (for example a date the database cannot read) are the caller's mistake.
+      if (typeof e?.code === 'string' && e.code.startsWith('22')) return { status: 400, body: { error: `Invalid value: ${e.message}` } };
       console.error('[api]', e);
       return { status: 500, body: { error: 'Server error. Please try again.' } };
     }

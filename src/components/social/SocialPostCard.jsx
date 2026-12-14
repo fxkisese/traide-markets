@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Heart, MessageCircle, Repeat2, Bookmark, Flag, BadgeCheck, Eye, Target, ShieldAlert, TrendingUp, Send, Sparkles } from 'lucide-react';
 import { Avatar, Badge, Button, Input, Dialog, Select, Textarea } from '../ui';
-import { useEntityList, useEntityMutations } from '../../lib/hooks';
+import { useEntityList, useEntityMutations, useProfiles } from '../../lib/hooks';
 import { useAuth } from '../../lib/AuthContext';
 import { USER_BY_EMAIL } from '../../api/communityUsers';
 import { base44 } from '../../api/base44Client';
@@ -10,18 +10,21 @@ import { cn, timeAgo, fmtKES } from '../../lib/utils';
 
 const TYPE = { trade_idea: ['blue', 'Trade idea'], trade_execution: ['emerald', 'Execution'], trade_review: ['purple', 'Review'], normal: ['slate', 'Post'] };
 
-export function authorOf(email, me) {
-  if (email === me?.email) return { full_name: me.full_name, username: me.username, color: 'from-emerald-500 to-blue-600', verified: false };
-  return USER_BY_EMAIL[email] || { full_name: email?.split('@')[0], username: email?.split('@')[0], color: 'from-slate-500 to-slate-700' };
+export function authorOf(email, me, profiles = {}) {
+  if (email && email === me?.email) return { full_name: me.full_name, username: me.username, src: me.profile_picture, color: 'from-emerald-500 to-blue-600', verified: false };
+  const p = profiles[email?.toLowerCase()];
+  if (p) return { full_name: p.full_name, username: p.username, src: p.profile_picture, color: 'from-slate-500 to-slate-700' };
+  return USER_BY_EMAIL[email] || { full_name: 'Trader', username: 'trader', color: 'from-slate-500 to-slate-700' };
 }
 
 export default function SocialPostCard({ post }) {
   const { user } = useAuth();
   const toast = useToast();
-  const a = authorOf(post.user_email, user);
   const { data: likes = [] } = useEntityList('SocialLike');
   const { data: marks = [] } = useEntityList('SocialBookmark');
   const { data: comments = [] } = useEntityList('SocialComment', { filter: { post_id: post.id }, sort: 'created_date' });
+  const profiles = useProfiles([post.user_email, ...comments.map((c) => c.user_email)]);
+  const a = authorOf(post.user_email, user, profiles);
   const likeM = useEntityMutations('SocialLike');
   const markM = useEntityMutations('SocialBookmark');
   const postM = useEntityMutations('SocialPost');
@@ -60,7 +63,7 @@ export default function SocialPostCard({ post }) {
   return (
     <article className="card card-hover p-4">
       <div className="flex gap-3">
-        <Avatar name={a.full_name} size={40} gradient={a.color} />
+        <Avatar name={a.full_name} src={a.src} size={40} gradient={a.color} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="text-[13px] font-semibold text-slate-50">{a.full_name}</span>
@@ -102,10 +105,10 @@ export default function SocialPostCard({ post }) {
           {showComments && (
             <div className="mt-3 space-y-3 border-t border-slate-800/70 pt-3">
               {comments.map((c) => {
-                const ca = authorOf(c.user_email, user);
+                const ca = authorOf(c.user_email, user, profiles);
                 return (
                   <div key={c.id} className="flex gap-2.5">
-                    <Avatar name={ca.full_name} size={26} gradient={ca.color} />
+                    <Avatar name={ca.full_name} src={ca.src} size={26} gradient={ca.color} />
                     <div className="flex-1 rounded-xl bg-slate-900/60 px-3 py-2">
                       <p className="text-xs"><span className="font-semibold text-slate-200">{ca.full_name}</span> {c.is_pinned && <Badge tone="amber" className="ml-1 !py-0">pinned</Badge>}</p>
                       <p className="mt-0.5 text-xs text-slate-400">{c.content}</p>

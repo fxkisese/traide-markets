@@ -1,10 +1,11 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BookOpenText, Plus, Search, Pencil, Trash2, X, ArrowUpRight, ArrowDownRight, LayoutList, LayoutGrid, Image as ImageIcon, CheckCircle2 } from 'lucide-react';
+import { BookOpenText, Plus, Wallet, Search, Pencil, Trash2, X, ArrowUpRight, ArrowDownRight, LayoutList, LayoutGrid, Image as ImageIcon, CheckCircle2 } from 'lucide-react';
 import { Card, PageHeader, Button, Input, Select, Badge, Empty, Tabs, Stat } from '../components/ui';
 import { useEntityList, useEntityMutations } from '../lib/hooks';
 import { useLivePrices } from '../components/market/useLivePrice';
 import TradeForm from '../components/journal/TradeForm';
+import AccountManager from '../components/journal/AccountManager';
 import AIJournalAnalysis from '../components/journal/AIJournalAnalysis';
 import { tradeStats } from '../api/aiEngine';
 import { cn, fmtKES, fmtDate, fmtNum, usd } from '../lib/utils';
@@ -66,6 +67,7 @@ export default function Journal() {
   const [detail, setDetail] = useState(null);
   const [f, setF] = useState({ q: '', status: 'all', asset: 'all', account: 'all', outcome: 'all' });
   const [view, setView] = useState('table');
+  const [accountsOpen, setAccountsOpen] = useState(false);
 
   useEffect(() => { if (params.get('new')) { setEditing(null); setFormOpen(true); params.delete('new'); setParams(params, { replace: true }); } }, [params, setParams]);
 
@@ -93,7 +95,11 @@ export default function Journal() {
   return (
     <div className="space-y-4">
       <PageHeader icon={BookOpenText} eyebrow="Execution" title="Trade Journal" subtitle="Every trade, every reason, every lesson. Global markets book." tone="emerald"
-        actions={<Button variant="primary" icon={Plus} onClick={() => { setEditing(null); setFormOpen(true); }}>Log trade</Button>} />
+        actions={<>
+          <Button icon={Wallet} onClick={() => setAccountsOpen(true)}>Accounts{accounts.length ? ` (${accounts.length})` : ''}</Button>
+          <Button variant="primary" icon={Plus} onClick={() => { setEditing(null); setFormOpen(true); }}>Log trade</Button>
+        </>} />
+      <AccountManager open={accountsOpen} onClose={() => setAccountsOpen(false)} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Filtered trades" value={rows.length} sub={`${rows.filter((r) => r.status === 'open').length} open`} />

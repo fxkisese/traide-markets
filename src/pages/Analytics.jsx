@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, ReferenceLine, ScatterChart, Scatter, ZAxis } from 'recharts';
 import { BarChart3, TrendingDown, CalendarDays, Layers, Sparkles, Trophy, Target, Activity, Gauge, Wallet, AlertTriangle, Clock } from 'lucide-react';
-import { Card, CardHeader, PageHeader, Tabs, Stat, Badge, ChartTooltip, Progress, Skeleton, Select } from '../components/ui';
+import { Card, CardHeader, PageHeader, Tabs, Stat, Badge, ChartTooltip, Progress, Skeleton, Select, Button, Empty } from '../components/ui';
+import AccountManager from '../components/journal/AccountManager';
 import { useEntityList, useAI } from '../lib/hooks';
 import AdvancedPnLCalendar from '../components/analytics/AdvancedPnLCalendar';
 import { tradeStats } from '../api/aiEngine';
@@ -33,6 +34,7 @@ function BreakdownChart({ data, height = 220 }) {
 export default function Analytics() {
   const [tab, setTab] = useState('overview');
   const [acct, setAcct] = useState('all');
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const { data: all = [], isLoading } = useEntityList('Trade', { sort: 'entry_date' });
   const { data: accounts = [] } = useEntityList('Account');
   const trades = acct === 'all' ? all : all.filter((t) => t.account_id === acct);
@@ -227,14 +229,18 @@ export default function Analytics() {
       )}
 
       {tab === 'accounts' && (
+        <div className="space-y-3">
+        <div className="flex justify-end"><Button icon={Wallet} onClick={() => setAccountsOpen(true)}>Manage accounts</Button></div>
+        <AccountManager open={accountsOpen} onClose={() => setAccountsOpen(false)} startWithNew={!accounts.length} />
+        {!accounts.length && <Card><Empty icon={Wallet} title="No trading accounts yet" body="Add the accounts you trade on to track balance, targets and drawdown." action={<Button variant="primary" onClick={() => setAccountsOpen(true)}>Add account</Button>} /></Card>}
         <div className="grid gap-4 lg:grid-cols-3">
           {accounts.map((a) => {
             const at = all.filter((t) => t.account_id === a.id && t.status === 'closed');
             const net = sum(at, (t) => t.pnl);
             const bal = a.size + net;
             const target = a.demo_type === '2phase' ? (a.current_phase === '2' ? a.profit_target_phase2 : a.profit_target_phase1) : null;
-            const gainPct = (net / a.size) * 100;
-            const ddUsed = Math.max(0, ((a.highest_balance ?? a.size) - bal) / a.size * 100);
+            const gainPct = a.size ? (net / a.size) * 100 : 0;
+            const ddUsed = a.size ? Math.max(0, ((a.highest_balance ?? a.size) - bal) / a.size * 100) : 0;
             return (
               <Card key={a.id} className="p-5">
                 <div className="flex items-center gap-2">
@@ -252,6 +258,7 @@ export default function Analytics() {
               </Card>
             );
           })}
+        </div>
         </div>
       )}
     </div>

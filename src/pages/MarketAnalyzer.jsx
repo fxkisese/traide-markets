@@ -68,7 +68,7 @@ export default function MarketAnalyzer() {
                   <XAxis dataKey="date" hide />
                   <YAxis hide />
                   <Tooltip content={<ChartTooltip formatter={(v) => v?.toFixed(3)} />} />
-                  <Bar dataKey="hist" name="Hist" isAnimationActive={false}>{a.sub.map((d) => <Cell key={d.date} fill={d.hist >= 0 ? '#10b98199' : '#f43f5e99'} />)}</Bar>
+                  <Bar dataKey="hist" name="Hist" isAnimationActive={false}>{a.sub.map((d, i) => <Cell key={i} fill={d.hist >= 0 ? '#10b98199' : '#f43f5e99'} />)}</Bar>
                   <Line dataKey="macd" name="MACD" stroke="#60a5fa" dot={false} strokeWidth={1.3} isAnimationActive={false} />
                   <Line dataKey="signal" name="Signal" stroke="#fbbf24" dot={false} strokeWidth={1.3} isAnimationActive={false} />
                 </ComposedChart>

@@ -55,6 +55,9 @@ function makeEntity(name) {
 
 const entities = Object.fromEntries(ENTITY_NAMES.map((n) => [n, makeEntity(n)]));
 
+/** Display names of other users (for posts and comments). */
+export const getProfiles = (emails) => (emails.length ? request('GET', 'users/profiles', { query: { emails: emails.join(',') } }) : Promise.resolve({}));
+
 export const base44 = {
   entities,
   auth: {
