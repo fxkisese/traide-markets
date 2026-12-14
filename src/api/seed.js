@@ -1,4 +1,4 @@
-import { base44, isSeeded, markSeeded, getCurrentUser } from './base44Client';
+import { base44, isSeeded, markSeeded, getCurrentUser } from './localClient';
 import { generateHistory } from '../components/market/priceEngine';
 import { NSE_STOCKS, GLOBAL_MAP, estimateFees } from '../components/nse/nseData';
 import { mulberry32, daysAgoISO } from '../lib/utils';

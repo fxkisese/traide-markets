@@ -8,7 +8,7 @@ export default function ProtectedRoute({ admin, children }) {
   if (!user || (admin && !isAdmin)) {
     return (
       <Card className="mx-auto mt-10 max-w-lg">
-        <Empty icon={ShieldAlert} title="Admin access required" body="This area is restricted to platform administrators. Switch role in Profile → Settings while in local mode." />
+        <Empty icon={ShieldAlert} title="Admin access required" body="This area is restricted to platform administrators." />
       </Card>
     );
   }

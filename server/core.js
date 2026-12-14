@@ -1,0 +1,363 @@
+/**
+ * Traide Markets API: accounts, sign-in sessions and the app's data, stored in Postgres (Neon).
+ *
+ * createApi({ db, adminEmails, secureCookies }) returns handle(request) -> response, with
+ *   request  = { method, path, query, headers, body }   (path without the /api prefix)
+ *   response = { status, headers, body }
+ * db(text, params) must run one parameterized query and resolve to its rows.
+ *
+ * Every rule the browser used to enforce (owner-only, admin-only, read-open) is enforced here.
+ */
+import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import TABLES from './tables.js';
+
+const scrypt = promisify(scryptCb);
+const COOKIE = 'traide_session';
+const SESSION_DAYS = 30;
+const MAX_FAILED = 5;
+const LOCK_MINUTES = 15;
+const MAX_LIMIT = 1000;
+const MAX_BULK = 500;
+const SYSTEM = new Set(['id', 'created_date', 'updated_date', 'created_by', 'extra']);
+const PROFILE_COLUMNS = ['full_name', 'username', 'bio', 'profile_picture'];
+const PROTECTED_PROFILE = new Set(['id', 'email', 'role', 'password', 'password_hash', 'created_date', 'updated_date', 'failed_logins', 'locked_until', 'settings']);
+// Fields a non-admin may not set to someone else's email.
+const IDENTITY_FIELD = { SocialNotification: 'actor_email', Follow: 'follower_email', Report: 'reporter_email', SocialRoom: 'creator_email' };
+// Counters any signed-in user may change on open rows they do not own (likes, comments, views...).
+const COUNTER = /^[a-z_]+_count$/;
+const ADMIN_WRITE_ONLY = new Set(['SocialRoom', 'ResearchSource']);
+
+export class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new HttpError(status, message); };
+const ident = (s) => `"${s.replace(/"/g, '""')}"`;
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const isEmail = (s) => typeof s === 'string' && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+
+async function hashPassword(password) {
+  const salt = randomBytes(16);
+  const key = await scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt$16384$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+async function checkPassword(password, stored) {
+  const [kind, n, salt, hash] = String(stored).split('$');
+  if (kind !== 'scrypt') return false;
+  const expected = Buffer.from(hash, 'base64');
+  const key = await scrypt(password, Buffer.from(salt, 'base64'), expected.length, { N: Number(n), r: 8, p: 1 });
+  return timingSafeEqual(key, expected);
+}
+// Used when the email is unknown, so a wrong email takes as long as a wrong password.
+const DUMMY_HASH = hashPassword(randomBytes(12).toString('hex'));
+
+function parseCookies(header = '') {
+  return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k, v]) => k && v).map(([k, v]) => [k, decodeURIComponent(v)]));
+}
+
+export function createApi({ db, adminEmails = [], secureCookies = true }) {
+  const admins = new Set(adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  const columnCache = new Map();
+
+  const cookie = (value, maxAge) =>
+    `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
+
+  async function columns(table) {
+    if (!columnCache.has(table)) {
+      const rows = await db(
+        `select column_name, data_type from information_schema.columns where table_schema = 'public' and table_name = $1`, [table]);
+      if (!rows.length) fail(500, `Table ${table} is missing. Run db/schema.sql on the database.`);
+      columnCache.set(table, new Map(rows.map((r) => [r.column_name, r.data_type])));
+    }
+    return columnCache.get(table);
+  }
+
+  // ---- users & sessions ---------------------------------------------------
+  const publicUser = (u) => ({
+    ...(u.settings || {}),
+    id: u.id, email: u.email, role: u.role, full_name: u.full_name, username: u.username,
+    bio: u.bio, profile_picture: u.profile_picture, created_date: u.created_date,
+  });
+
+  async function startSession(user) {
+    const token = randomBytes(32).toString('base64url');
+    await db(`insert into app_session (token_hash, user_id, expires_at) values ($1, $2, now() + interval '${SESSION_DAYS} days')`, [sha256(token), user.id]);
+    db(`delete from app_session where expires_at < now()`, []).catch(() => {});
+    return cookie(token, SESSION_DAYS * 86400);
+  }
+
+  async function currentUser(headers) {
+    const token = parseCookies(headers.cookie)[COOKIE];
+    if (!token) return null;
+    const rows = await db(
+      `select u.* from app_session s join app_user u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now()`, [sha256(token)]);
+    return rows[0] || null;
+  }
+
+  async function signup(body) {
+    const email = String(body?.email || '').trim().toLowerCase();
+    const password = String(body?.password || '');
+    if (!isEmail(email)) fail(400, 'Enter a valid email address.');
+    if (password.length < 10) fail(400, 'Use a password of at least 10 characters.');
+    if (password.length > 200) fail(400, 'That password is too long.');
+    const full_name = String(body?.full_name || '').trim().slice(0, 120) || null;
+    const role = admins.has(email) ? 'admin' : 'user';
+    const rows = await db(
+      `insert into app_user (email, password_hash, full_name, role) values ($1, $2, $3, $4) on conflict (email) do nothing returning *`,
+      [email, await hashPassword(password), full_name, role]);
+    if (!rows.length) fail(409, 'An account with this email already exists. Sign in instead.');
+    return { status: 201, headers: { 'Set-Cookie': await startSession(rows[0]) }, body: publicUser(rows[0]) };
+  }
+
+  async function login(body) {
+    const email = String(body?.email || '').trim().toLowerCase();
+    const password = String(body?.password || '').slice(0, 200);
+    const [user] = await db(`select * from app_user where email = $1`, [email]);
+    if (!user) { await checkPassword(password, await DUMMY_HASH); fail(401, 'Wrong email or password.'); }
+    if (user.locked_until && new Date(user.locked_until) > new Date()) fail(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
+    if (!(await checkPassword(password, user.password_hash))) {
+      await db(
+        `update app_user set failed_logins = failed_logins + 1,
+           locked_until = case when failed_logins + 1 >= ${MAX_FAILED} then now() + interval '${LOCK_MINUTES} minutes' else null end
+         where id = $1`, [user.id]);
+      fail(401, 'Wrong email or password.');
+    }
+    // Promote listed admins; keep everyone else's role as stored.
+    const role = admins.has(email) ? 'admin' : user.role;
+    const [fresh] = await db(`update app_user set failed_logins = 0, locked_until = null, role = $2 where id = $1 returning *`, [user.id, role]);
+    return { status: 200, headers: { 'Set-Cookie': await startSession(fresh) }, body: publicUser(fresh) };
+  }
+
+  async function logout(headers) {
+    const token = parseCookies(headers.cookie)[COOKIE];
+    if (token) await db(`delete from app_session where token_hash = $1`, [sha256(token)]);
+    return { status: 200, headers: { 'Set-Cookie': cookie('', 0) }, body: { ok: true } };
+  }
+
+  async function updateMe(user, patch) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) fail(400, 'Send an object.');
+    const cols = {};
+    const settings = { ...(user.settings || {}) };
+    for (const [k, v] of Object.entries(patch)) {
+      if (PROTECTED_PROFILE.has(k)) continue;
+      if (PROFILE_COLUMNS.includes(k)) cols[k] = v == null ? null : String(v);
+      else settings[k] = v;
+    }
+    if (JSON.stringify(settings).length > 50_000) fail(413, 'Profile settings are too large.');
+    if (cols.profile_picture && cols.profile_picture.length > 2_100_000) fail(413, 'Profile picture is too large.');
+    const keys = Object.keys(cols);
+    const sets = [...keys.map((k, i) => `${ident(k)} = $${i + 2}`), `settings = $${keys.length + 2}`];
+    try {
+      const [fresh] = await db(`update app_user set ${sets.join(', ')} where id = $1 returning *`, [user.id, ...keys.map((k) => cols[k]), JSON.stringify(settings)]);
+      return publicUser(fresh);
+    } catch (e) {
+      if (/username/.test(e.message) && /unique|duplicate/i.test(e.message)) fail(409, 'That username is taken.');
+      throw e;
+    }
+  }
+
+  // ---- entities -----------------------------------------------------------
+  function entity(name) {
+    const def = Object.hasOwn(TABLES, name) ? TABLES[name] : null;
+    if (!def) fail(404, `Unknown entity ${name}`);
+    return { name, ...def };
+  }
+
+  function readScope(ent, user) {
+    const admin = user.role === 'admin';
+    if (ent.access === 'admin' && !admin) fail(403, `${ent.name}: admin access required`);
+    if (ent.access === 'owner' || (ent.name === 'Report' && !admin)) return { sql: 'created_by = $1', params: [user.email] };
+    return { sql: 'true', params: [] };
+  }
+
+  const toRow = (cols) => (r) => {
+    const { extra, ...rest } = r;
+    for (const [k, v] of Object.entries(rest)) {
+      if (cols.get(k) === 'date' && v instanceof Date) rest[k] = v.toISOString().slice(0, 10);
+    }
+    return { ...(extra || {}), ...rest };
+  };
+
+  function coerce(type, v) {
+    if (v === undefined) return undefined;
+    if (v === null) return null;
+    if (type === 'double precision') {
+      if (v === '') return null;
+      const n = Number(v);
+      if (!Number.isFinite(n)) fail(400, `Expected a number, got ${JSON.stringify(v)}`);
+      return n;
+    }
+    if (type === 'boolean') return v === true || v === 'true' || v === 1;
+    if (type === 'ARRAY') return (Array.isArray(v) ? v : [v]).map((x) => (typeof x === 'string' ? x : JSON.stringify(x)));
+    if (type === 'jsonb') return JSON.stringify(v);
+    if ((type === 'date' || type.startsWith('timestamp')) && v === '') return null;
+    return typeof v === 'string' ? v : JSON.stringify(v);
+  }
+
+  // Split client data into real columns and the extra bag.
+  function split(cols, data) {
+    const set = {};
+    const extra = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (SYSTEM.has(k)) continue;
+      if (cols.has(k)) set[k] = coerce(cols.get(k), v);
+      else extra[k] = v;
+    }
+    return { set, extra };
+  }
+
+  function whereFor(cols, query, params) {
+    const parts = [];
+    const p = (v) => { params.push(v); return `$${params.length}`; };
+    for (const [k, v] of Object.entries(query || {})) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) fail(400, `Bad filter field ${k}`);
+      const real = cols.has(k) && k !== 'extra';
+      const type = cols.get(k);
+      const col = real ? ident(k) : `(extra ->> ${p(k)})`;
+      const val = (x) => (real ? coerce(type, x) : x == null ? null : String(x));
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        if ('$in' in v) { if (!Array.isArray(v.$in)) fail(400, '$in needs a list'); parts.push(`${col} = any(${p(v.$in.map(val))})`); }
+        if ('$gte' in v) parts.push(`${col} >= ${p(val(v.$gte))}`);
+        if ('$lte' in v) parts.push(`${col} <= ${p(val(v.$lte))}`);
+        if ('$ne' in v) parts.push(`${col} is distinct from ${p(val(v.$ne))}`);
+      } else if (real && type === 'ARRAY') {
+        parts.push(`${p(String(v))} = any(${col})`);
+      } else if (v === null) {
+        parts.push(`${col} is null`);
+      } else {
+        parts.push(`${col} = ${p(val(v))}`);
+      }
+    }
+    return parts;
+  }
+
+  async function list(ent, user, { q, sort, limit }) {
+    const cols = await columns(ent.table);
+    const scope = readScope(ent, user);
+    const params = [...scope.params];
+    const filter = q ? (() => { try { return JSON.parse(q); } catch { fail(400, 'Bad filter'); } })() : {};
+    const where = [scope.sql, ...whereFor(cols, filter, params)];
+    const s = String(sort || '-created_date');
+    const desc = s.startsWith('-');
+    const key = desc ? s.slice(1) : s;
+    const order = cols.has(key) && key !== 'extra' ? ident(key) : 'created_date';
+    const lim = Math.min(Math.max(Number(limit) || MAX_LIMIT, 1), MAX_LIMIT);
+    const rows = await db(`select * from ${ident(ent.table)} where ${where.join(' and ')} order by ${order} ${desc ? 'desc' : 'asc'} nulls last, id limit ${lim}`, params);
+    return rows.map(toRow(cols));
+  }
+
+  async function getOne(ent, user, id) {
+    const cols = await columns(ent.table);
+    const scope = readScope(ent, user);
+    const rows = await db(`select * from ${ident(ent.table)} where ${scope.sql} and id = $${scope.params.length + 1}`, [...scope.params, id]);
+    if (!rows.length) fail(404, `${ent.name} ${id} not found`);
+    return toRow(cols)(rows[0]);
+  }
+
+  async function create(ent, user, items) {
+    const admin = user.role === 'admin';
+    if (ent.access === 'admin' && !admin) fail(403, `${ent.name}: admin access required`);
+    const cols = await columns(ent.table);
+    const out = [];
+    for (const data of items) {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, 'Each record must be an object.');
+      const { set, extra } = split(cols, data);
+      if (!admin) {
+        if (cols.has('user_email') && ent.name !== 'SocialNotification') set.user_email = user.email;
+        if (IDENTITY_FIELD[ent.name]) set[IDENTITY_FIELD[ent.name]] = user.email;
+      }
+      if (typeof data.id === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(data.id)) set.id = data.id;
+      set.created_by = user.email;
+      set.extra = JSON.stringify(extra);
+      const keys = Object.keys(set);
+      const rows = await db(
+        `insert into ${ident(ent.table)} (${keys.map(ident).join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) on conflict (id) do nothing returning *`,
+        keys.map((k) => set[k]));
+      if (rows[0]) out.push(toRow(cols)(rows[0]));
+    }
+    return out;
+  }
+
+  async function writable(ent, user, id) {
+    const [row] = await db(`select * from ${ident(ent.table)} where id = $1`, [id]);
+    const admin = user.role === 'admin';
+    if (!row || (ent.access === 'owner' && row.created_by !== user.email && !admin)) fail(404, `${ent.name} ${id} not found`);
+    if (admin) return { row, full: true };
+    if (ent.access === 'admin') fail(403, `${ent.name}: admin access required`);
+    if (row.created_by === user.email && !ADMIN_WRITE_ONLY.has(ent.name)) return { row, full: true };
+    if (ent.access === 'open') return { row, full: false };
+    fail(403, `${ent.name}: not permitted`);
+  }
+
+  async function update(ent, user, id, patch) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) fail(400, 'Send an object.');
+    const cols = await columns(ent.table);
+    const { row, full } = await writable(ent, user, id);
+    if (!full && !Object.keys(patch).every((k) => COUNTER.test(k))) fail(403, `${ent.name}: not permitted`);
+    const { set, extra } = split(cols, patch);
+    if (user.role !== 'admin') {
+      delete set.user_email;
+      if (IDENTITY_FIELD[ent.name]) delete set[IDENTITY_FIELD[ent.name]];
+    }
+    set.extra = JSON.stringify({ ...(row.extra || {}), ...extra });
+    const keys = Object.keys(set);
+    const [fresh] = await db(
+      `update ${ident(ent.table)} set ${keys.map((k, i) => `${ident(k)} = $${i + 2}`).join(', ')} where id = $1 returning *`,
+      [id, ...keys.map((k) => set[k])]);
+    return toRow(cols)(fresh);
+  }
+
+  async function remove(ent, user, id) {
+    const { full } = await writable(ent, user, id);
+    if (!full) fail(403, `${ent.name}: not permitted`);
+    await db(`delete from ${ident(ent.table)} where id = $1`, [id]);
+    return { id };
+  }
+
+  // ---- router -------------------------------------------------------------
+  return async function handle({ method, path, query = {}, headers = {}, body }) {
+    try {
+      headers = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+      const seg = String(path || '').split('/').filter(Boolean).map(decodeURIComponent);
+      // Blocks cross-site form posts: browsers cannot add this header from another site without CORS.
+      if (method !== 'GET' && headers['x-traide'] !== '1') fail(403, 'Missing request header.');
+      if (typeof body === 'string' && body) { try { body = JSON.parse(body); } catch { fail(400, 'Body must be JSON.'); } }
+
+      if (seg[0] === 'auth') {
+        if (seg[1] === 'signup' && method === 'POST') return await signup(body);
+        if (seg[1] === 'login' && method === 'POST') return await login(body);
+        if (seg[1] === 'logout' && method === 'POST') return await logout(headers);
+        if (seg[1] === 'me') {
+          const user = await currentUser(headers);
+          if (!user) fail(401, 'Not signed in.');
+          if (method === 'GET') return { status: 200, body: publicUser(user) };
+          if (method === 'PATCH') return { status: 200, body: await updateMe(user, body) };
+        }
+        fail(404, 'Not found');
+      }
+
+      if (seg[0] === 'entities' && seg[1]) {
+        const user = await currentUser(headers);
+        if (!user) fail(401, 'Not signed in.');
+        const ent = entity(seg[1]);
+        const id = seg[2];
+        if (!id && method === 'GET') return { status: 200, body: await list(ent, user, query) };
+        if (!id && method === 'POST') {
+          const items = Array.isArray(body) ? body : [body];
+          if (items.length > MAX_BULK) fail(413, `Send at most ${MAX_BULK} records at a time.`);
+          const rows = await create(ent, user, items);
+          return { status: 201, body: Array.isArray(body) ? rows : rows[0] ?? null };
+        }
+        if (id && method === 'GET') return { status: 200, body: await getOne(ent, user, id) };
+        if (id && method === 'PATCH') return { status: 200, body: await update(ent, user, id, body) };
+        if (id && method === 'DELETE') return { status: 200, body: await remove(ent, user, id) };
+      }
+      if (seg[0] === 'health') return { status: 200, body: { ok: true } };
+      fail(404, 'Not found');
+    } catch (e) {
+      if (e instanceof HttpError) return { status: e.status, body: { error: e.message } };
+      console.error('[api]', e);
+      return { status: 500, body: { error: 'Server error. Please try again.' } };
+    }
+  };
+}

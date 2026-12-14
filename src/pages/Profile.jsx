@@ -3,10 +3,11 @@ import { useMutation } from '@tanstack/react-query';
 import { RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer } from 'recharts';
 import { useSearchParams } from 'react-router-dom';
 import { UserCircle2, Dna, Award, Sparkles, Settings, Sun, Moon, Monitor, Palette, Download, Camera, Layers, Lock, Save, RotateCcw, FileJson, FileSpreadsheet, ShieldCheck } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { Card, CardHeader, Avatar, Badge, Button, Field, Input, Select, Textarea, Markdown, Skeleton, Tabs } from '../components/ui';
 import { useEntityList, useAI } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
-import { base44, exportAll, resetAll } from '../api/base44Client';
+import { base44, exportAll, resetAll, IS_LOCAL } from '../api/base44Client';
 import { tradeStats } from '../api/aiEngine';
 import { computeCompliance } from '../components/compliance/complianceEngine';
 import { useToast } from '../components/ui/toast';
@@ -75,7 +76,7 @@ function AppearanceSettings() {
 
 function ExportMyData() {
   const toast = useToast();
-  const json = () => { downloadFile(`traide-export-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportAll(), null, 2)); toast({ title: 'Export downloaded', tone: 'emerald' }); };
+  const json = async () => { downloadFile(`traide-export-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll(), null, 2)); toast({ title: 'Export downloaded', tone: 'emerald' }); };
   const csv = async () => {
     const rows = await base44.entities.NSETrade.list('trade_date');
     const cols = ['trade_date', 'ticker', 'action', 'quantity', 'price_kes', 'total_value_kes', 'brokerage_fee_kes', 'status', 'exit_price_kes', 'pnl_kes', 'emotion_tag', 'reasoning'];
@@ -255,15 +256,24 @@ export default function Profile() {
           <div className="space-y-4">
             <AppearanceSettings />
             <ExportMyData />
-            <Card>
-              <CardHeader label="Local mode" title="Workspace" icon={Lock} />
-              <div className="space-y-3 p-4">
-                <Field label="Role (local testing)" hint="Admins see Moderation and Strategy Engine.">
-                  <Select value={user?.role} onChange={(e) => save.mutate({ role: e.target.value })} options={['admin', 'user']} />
-                </Field>
-                <Button variant="danger" className="w-full" icon={RotateCcw} onClick={() => { if (confirm('Reset ALL local data and reload fresh demo data? Export first if you want to keep anything.')) { resetAll(); window.location.reload(); } }}>Reset to demo data</Button>
-              </div>
-            </Card>
+            {IS_LOCAL ? (
+              <Card>
+                <CardHeader label="Local mode" title="Workspace" icon={Lock} />
+                <div className="space-y-3 p-4">
+                  <Field label="Role (local testing)" hint="Admins see Moderation and Strategy Engine.">
+                    <Select value={user?.role} onChange={(e) => save.mutate({ role: e.target.value })} options={['admin', 'user']} />
+                  </Field>
+                  <Button variant="danger" className="w-full" icon={RotateCcw} onClick={() => { if (confirm('Reset ALL local data and reload fresh demo data? Export first if you want to keep anything.')) { resetAll(); window.location.reload(); } }}>Reset to demo data</Button>
+                </div>
+              </Card>
+            ) : (
+              <Card>
+                <CardHeader label="Account" title={user?.email} icon={Lock} />
+                <div className="space-y-3 p-4">
+                  <Button className="w-full" icon={LogOut} onClick={() => base44.auth.logout()}>Sign out</Button>
+                </div>
+              </Card>
+            )}
           </div>
         </div>
       )}

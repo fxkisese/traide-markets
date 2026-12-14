@@ -43,7 +43,7 @@ export default function Migration() {
     const text = await file.text();
     setDone(null);
     if (file.name.endsWith('.json')) {
-      try { const n = importAll(JSON.parse(text)); setDone(n); toast({ title: `Imported ${n} records`, tone: 'emerald' }); } catch (e) { toast({ title: 'Invalid JSON export', description: e.message, tone: 'rose' }); }
+      try { const n = await importAll(JSON.parse(text)); setDone(n); toast({ title: `Imported ${n} records`, tone: 'emerald' }); } catch (e) { toast({ title: 'Invalid JSON export', description: e.message, tone: 'rose' }); }
       return;
     }
     const parsed = parseCSV(text);

@@ -1,0 +1,109 @@
+/**
+ * Server-backed client: same surface as localClient, but every record lives in the
+ * Traide Markets API (server/core.js) and the Neon database behind it.
+ * Sign-in uses an HttpOnly session cookie, so no token is ever readable by page scripts.
+ */
+import { runAI } from './aiEngine';
+import { ENTITY_NAMES } from './localClient';
+
+export { ENTITY_NAMES };
+
+const listeners = new Set();
+export const onDataChange = (fn) => (listeners.add(fn), () => listeners.delete(fn));
+const emit = (entity) => listeners.forEach((fn) => fn(entity));
+
+export class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function request(method, path, { body, query } = {}) {
+  const qs = query ? `?${new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== ''))}` : '';
+  let res;
+  try {
+    res = await fetch(`/api/${path}${qs}`, {
+      method,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Traide': '1' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'Cannot reach the server. Check your connection.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function makeEntity(name) {
+  const base = `entities/${encodeURIComponent(name)}`;
+  return {
+    name,
+    list: (sort = '-created_date', limit) => request('GET', base, { query: { sort, limit } }),
+    filter: (q = {}, sort = '-created_date', limit) => request('GET', base, { query: { q: JSON.stringify(q), sort, limit } }),
+    get: (id) => request('GET', `${base}/${encodeURIComponent(id)}`),
+    async create(data) { const row = await request('POST', base, { body: data }); emit(name); return row; },
+    async bulkCreate(items, { silent = false } = {}) {
+      const out = [];
+      for (let i = 0; i < items.length; i += 500) out.push(...(await request('POST', base, { body: items.slice(i, i + 500) })));
+      if (!silent) emit(name);
+      return out;
+    },
+    async update(id, patch) { const row = await request('PATCH', `${base}/${encodeURIComponent(id)}`, { body: patch }); emit(name); return row; },
+    async delete(id) { const row = await request('DELETE', `${base}/${encodeURIComponent(id)}`); emit(name); return row; },
+  };
+}
+
+const entities = Object.fromEntries(ENTITY_NAMES.map((n) => [n, makeEntity(n)]));
+
+export const base44 = {
+  entities,
+  auth: {
+    async me() {
+      try { return await request('GET', 'auth/me'); } catch (e) { if (e.status === 401) return null; throw e; }
+    },
+    async updateMe(patch) { const u = await request('PATCH', 'auth/me', { body: patch }); emit('User'); return u; },
+    async login(email, password) { const u = await request('POST', 'auth/login', { body: { email, password } }); emit('User'); return u; },
+    async signup(email, password, full_name) { const u = await request('POST', 'auth/signup', { body: { email, password, full_name } }); emit('User'); return u; },
+    isAuthenticated: async () => !!(await base44.auth.me()),
+    async logout() {
+      try { await request('POST', 'auth/logout'); } finally { window.location.href = '/'; }
+    },
+  },
+  integrations: {
+    Core: {
+      async InvokeLLM({ prompt, response_json_schema, task, context } = {}) {
+        await new Promise((r) => setTimeout(r, 450 + Math.random() * 650));
+        return runAI(task, { prompt, schema: response_json_schema, ...context });
+      },
+      async UploadFile({ file }) {
+        if (file.size > 1.5 * 1024 * 1024) throw new Error('Files over 1.5 MB cannot be uploaded yet.');
+        const file_url = await new Promise((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(fr.result);
+          fr.onerror = rej;
+          fr.readAsDataURL(file);
+        });
+        return { file_url };
+      },
+    },
+  },
+};
+
+/** Everything this user can see, for the Profile export. */
+export async function exportAll() {
+  const out = { exported_at: new Date().toISOString(), user: await base44.auth.me(), entities: {} };
+  for (const n of ENTITY_NAMES) {
+    try { out.entities[n] = await entities[n].list('created_date'); } catch { /* admin-only tables for non-admins */ }
+  }
+  return out;
+}
+
+/** Upload a JSON export (for example, from the old browser-only version) into this account. */
+export async function importAll(data) {
+  let count = 0;
+  for (const [n, rows] of Object.entries(data?.entities || {})) {
+    if (!ENTITY_NAMES.includes(n) || !Array.isArray(rows) || !rows.length) continue;
+    try { count += (await entities[n].bulkCreate(rows)).length; } catch { /* skip tables this user may not write */ }
+  }
+  return count;
+}

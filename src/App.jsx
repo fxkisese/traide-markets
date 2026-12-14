@@ -2,12 +2,13 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './lib/query-client';
-import { AuthProvider } from './lib/AuthContext';
+import { AuthProvider, useAuth } from './lib/AuthContext';
 import { ToastProvider } from './components/ui/toast';
 import Layout from './Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import PageNotFound from './lib/PageNotFound';
-import { seedIfNeeded } from './api/seed';
+import { IS_LOCAL } from './api/base44Client';
+import Login from './pages/Login';
 import { Skeleton } from './components/ui';
 
 const page = (name) => lazy(() => import(`./pages/${name}.jsx`));
@@ -32,7 +33,11 @@ function PageFallback() {
 
 function Boot({ children }) {
   const [ready, setReady] = useState(false);
-  useEffect(() => { seedIfNeeded().finally(() => { queryClient.invalidateQueries(); setReady(true); }); }, []);
+  useEffect(() => {
+    if (!IS_LOCAL) { setReady(true); return; }
+    // Demo mode only: fill this browser with sample data the first time.
+    import('./api/seed').then(({ seedIfNeeded }) => seedIfNeeded()).finally(() => { queryClient.invalidateQueries(); setReady(true); });
+  }, []);
   if (!ready) {
     return (
       <div className="grid h-full place-items-center">
@@ -48,12 +53,20 @@ function Boot({ children }) {
   return children;
 }
 
+function RequireSignIn({ children }) {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (!user) return <Login />;
+  return children;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <Boot>
           <AuthProvider>
+            <RequireSignIn>
             <BrowserRouter>
               <Routes>
                 <Route element={<Layout />}>
@@ -68,6 +81,7 @@ export default function App() {
                 </Route>
               </Routes>
             </BrowserRouter>
+            </RequireSignIn>
           </AuthProvider>
         </Boot>
       </ToastProvider>
