@@ -30,6 +30,11 @@ jobs:
   ios:
     runs-on: macos-latest
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash   # bash -eo pipefail, so a failure is not hidden by tee
+    env:
+      LOGS: ${{ github.workspace }}/build/logs
     steps:
       - uses: actions/checkout@v5
 
@@ -43,19 +48,21 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        run: |
+          mkdir -p "$LOGS"
+          npm ci 2>&1 | tee "$LOGS/1-npm-ci.log"
 
       - name: Build web app and copy it into the iOS project
         run: |
-          npm run build
-          npx cap sync ios
+          npm run build 2>&1 | tee "$LOGS/2-web-build.log"
+          npx cap sync ios 2>&1 | tee "$LOGS/3-cap-sync.log"
 
       - name: Compile (unsigned Release build)
         if: ${{ !inputs.testflight }}
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/dd \
-            CODE_SIGNING_ALLOWED=NO -quiet build
+            CODE_SIGNING_ALLOWED=NO -quiet build 2>&1 | tee "$LOGS/4-xcodebuild.log"
 
       - name: Sign, archive and upload to TestFlight
         if: ${{ inputs.testflight }}
@@ -76,7 +83,7 @@ jobs:
           xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            -quiet "${AUTH[@]}"
+            -quiet "${AUTH[@]}" 2>&1 | tee "$LOGS/4-archive.log"
 
           cat > build/ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -90,6 +97,15 @@ jobs:
           </dict></plist>
           EOF
           xcodebuild -exportArchive -archivePath build/App.xcarchive -exportOptionsPlist build/ExportOptions.plist \
-            -exportPath build/export "${AUTH[@]}"
+            -exportPath build/export "${AUTH[@]}" 2>&1 | tee "$LOGS/5-upload.log"
           rm -f "$KEY"
           echo "Uploaded build ${{ github.run_number }}. It shows in App Store Connect -> TestFlight after Apple finishes processing (about 10-30 minutes)."
+
+      # On failure, put the end of the failing step's output on the run's summary page.
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          f=$(ls -t "$LOGS"/*.log 2>/dev/null | head -n 1)
+          [ -n "$f" ] || exit 0
+          msg=$(tail -n 40 "$f" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=$(basename "$f")::$msg"
