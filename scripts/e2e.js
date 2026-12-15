@@ -7,10 +7,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.env.ENV_FILE ||= '.env.test.local';
 const testFile = path.resolve(ROOT, process.env.ENV_FILE);
 if (!existsSync(testFile)) {
@@ -69,6 +70,16 @@ function client() {
     if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
     return { status: res.status, body: await res.json().catch(() => null) };
   };
+}
+/** Runs a node script without blocking this process (the test server lives in it). */
+function runNode(args, env) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { cwd: ROOT, env });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
 }
 const PASSWORD = `pw-${randomBytes(9).toString('hex')}`;
 async function signup(c, who) {
@@ -165,17 +176,16 @@ try {
   console.log('seed command');
   const seedEmail = mail('seed');
   created.add(seedEmail);
-  const run = spawnSync(process.execPath, ['server/seed.js', '--email', seedEmail, '--create'], {
-    cwd: ROOT, encoding: 'utf8', env: { ...process.env, SEED_PASSWORD: PASSWORD },
-  });
-  check('npm run seed', run.status === 0, (run.stderr || run.stdout).trim().split('\n').pop());
+  const run = await runNode(['server/seed.js', '--email', seedEmail, '--create'], { ...process.env, SEED_PASSWORD: PASSWORD });
+  check('npm run seed', run.status === 0, run.status ? run.stderr.trim().split('\n').pop() : '');
+  console.log(`       ${run.stdout.trim().split('\n').pop()}`);
   const s = client();
   r = await s('POST', 'auth/login', { email: seedEmail, password: PASSWORD });
   const seeded = (await s('GET', 'entities/NSETrade')).body || [];
   check('seeded account has demo trades', r.status === 200 && seeded.length > 0, seeded.length);
   check('demo trades not visible to others', !(await b('GET', 'entities/NSETrade')).body.some((t) => t.created_by === seedEmail));
   check('demo members cannot sign in', (await client()('POST', 'auth/login', { email: 'wanjiru@demo.traide', password: 'disabled' })).status === 401);
-  const again = spawnSync(process.execPath, ['server/seed.js', '--email', seedEmail], { cwd: ROOT, encoding: 'utf8', env: process.env });
+  const again = await runNode(['server/seed.js', '--email', seedEmail], process.env);
   check('seeding twice does not duplicate', again.status === 0 && (await s('GET', 'entities/NSETrade')).body.length === seeded.length);
 
   if (existsSync(path.join(dist, 'index.html'))) {
