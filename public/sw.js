@@ -1,7 +1,7 @@
 // Traide Markets service worker: makes the installed app start fast and show a page when offline.
 // It only stores the app's own files. /api is never touched, so data is always live and never
 // kept on the device by this worker.
-const VERSION = 'traide-v1';
+const VERSION = 'traide-v2'; // bump when cached shell files (icons, manifest) change
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

@@ -40,9 +40,7 @@ function MarketBadge() {
 function Logo({ collapsed }) {
   return (
     <Link to="/" className="flex items-center gap-2.5">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-fg">
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></svg>
-      </span>
+      <img src="/icons/icon-192.png" alt="Traide Markets" width="32" height="32" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
       {!collapsed && (
         <div className="leading-none">
           <p className="text-[15px] font-semibold tracking-tight text-slate-100">Traide</p>
