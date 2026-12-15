@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ComposedChart, Line, Bar, XAxis, YAxis, ResponsiveContainer, ReferenceLine, CartesianGrid, Cell, Tooltip } from 'recharts';
 import { ScanSearch, Activity, Layers, Target, Gauge } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Select, Badge, ChartTooltip } from '../components/ui';
@@ -13,7 +14,8 @@ import { cn, fmtNum } from '../lib/utils';
 const ALL = [...NSE_STOCKS.map((s) => ({ value: s.ticker, label: `${s.ticker} · ${s.name}` })), ...GLOBAL_SYMBOLS.map((g) => ({ value: g.ticker, label: `${g.ticker} · ${g.name}` }))];
 
 export default function MarketAnalyzer() {
-  const [sym, setSym] = useState('EQTY');
+  const [params] = useSearchParams();
+  const [sym, setSym] = useState(() => (ALL.some((o) => o.value === params.get('s')) ? params.get('s') : 'EQTY'));
   const q = useLivePrice(sym);
   const dp = GLOBAL_MAP[sym]?.dp ?? 2;
   const a = useMemo(() => {
@@ -68,7 +70,7 @@ export default function MarketAnalyzer() {
                   <XAxis dataKey="date" hide />
                   <YAxis hide />
                   <Tooltip content={<ChartTooltip formatter={(v) => v?.toFixed(3)} />} />
-                  <Bar dataKey="hist" name="Hist" isAnimationActive={false}>{a.sub.map((d) => <Cell key={d.date} fill={d.hist >= 0 ? '#10b98199' : '#f43f5e99'} />)}</Bar>
+                  <Bar dataKey="hist" name="Hist" isAnimationActive={false}>{a.sub.map((d, i) => <Cell key={i} fill={d.hist >= 0 ? '#10b98199' : '#f43f5e99'} />)}</Bar>
                   <Line dataKey="macd" name="MACD" stroke="#60a5fa" dot={false} strokeWidth={1.3} isAnimationActive={false} />
                   <Line dataKey="signal" name="Signal" stroke="#fbbf24" dot={false} strokeWidth={1.3} isAnimationActive={false} />
                 </ComposedChart>

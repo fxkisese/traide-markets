@@ -5,7 +5,7 @@ import { TrendingUp, Target, Wallet, Activity, Sparkles, ArrowRight, Eye, Zap, S
 import { Card, CardHeader, Stat, Sparkline, Badge, Button, ScoreRing, ChartTooltip, Delta, Markdown, Skeleton } from '../components/ui';
 import { useEntityList, useAI } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
-import { useLivePrices, useIndices } from '../components/market/useLivePrice';
+import { useLivePrices, useIndices, useMarketStatus } from '../components/market/useLivePrice';
 import { tradeStats } from '../api/aiEngine';
 import { computeCompliance } from '../components/compliance/complianceEngine';
 import { NSE_STOCKS } from '../components/nse/nseData';
@@ -36,6 +36,8 @@ export default function Home() {
   const { data: accounts = [] } = useEntityList('Account');
   const quotes = useLivePrices();
   const idx = useIndices();
+  const usdKes = useLivePrices().USDKES;
+  const market = useMarketStatus();
   const greeting = useGreeting();
   const firstName = user?.full_name?.trim().split(/\s+/)[0] || 'Trader';
 
@@ -73,7 +75,11 @@ export default function Home() {
               {greeting}, {firstName}
             </h1>
             <p className="mt-1.5 max-w-xl text-[13px] text-slate-400">
-              NASI at <span className="num text-slate-200">{idx.NASI?.price.toFixed(2)}</span> <span className={cn('num', idx.NASI?.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>({fmtPct(idx.NASI?.changePct)})</span>.
+              {idx.NASI ? (
+                <>NASI at <span className="num text-slate-200">{idx.NASI.price.toFixed(2)}</span> <span className={cn('num', idx.NASI.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>({fmtPct(idx.NASI.changePct)})</span>.</>
+              ) : usdKes && (market.mode === 'simulated' || usdKes.real) ? (
+                <>USD/KES at <span className="num text-slate-200">{usdKes.price.toFixed(2)}</span> <span className={cn('num', usdKes.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>({fmtPct(usdKes.changePct)})</span>.</>
+              ) : null}
               {' '}You have <span className="text-slate-200">{openNse.length} open NSE positions</span> and your discipline score is <span className={cn(comp.score >= 75 ? 'text-emerald-400' : 'text-amber-400')}>{comp.score}</span>.
               {streak.n >= 2 && <> You're on a <span className={streak.win ? 'text-emerald-400' : 'text-rose-400'}>{streak.n}-trade {streak.win ? 'winning' : 'losing'} streak</span>{streak.win ? '. Stay humble.' : '. Consider sizing down.'}</>}
             </p>

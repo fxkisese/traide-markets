@@ -7,6 +7,6 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(__dirname, 'src') },
   },
-  server: { port: 5173, open: false },
+  server: { port: 5173, open: false, proxy: { '/api': 'http://localhost:8787' } },
   build: { chunkSizeWarningLimit: 1600 },
 });

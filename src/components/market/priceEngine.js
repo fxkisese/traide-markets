@@ -1,14 +1,18 @@
 /**
- * Simulated real-time price engine. One shared timer drives every quote in the
- * app; components subscribe through useLivePrice / useLivePrices.
+ * Shared price store; components subscribe through useLivePrice / useLivePrices.
  *
- * DATA IS SIMULATED. To go live, replace `tick()` with a websocket/poll from a
- * licensed feed and keep the same snapshot shape.
+ * Normal mode: real prices from the API server (GET /api/market/quotes, sourced from EODHD).
+ *   Each quote carries `real: true`, `live` (true = delayed live price, false = a daily close)
+ *   and `asOf`. Nothing is made up: symbols the server has no data for keep `real: false`,
+ *   and the UI should not present those as market prices.
+ * Demo mode (VITE_DATA_MODE=local): the original random simulator, clearly labelled as such.
  */
 import { NSE_STOCKS, GLOBAL_SYMBOLS, NSE_INDICES, STOCK_MAP, GLOBAL_MAP } from '../nse/nseData';
 import { mulberry32, hashStr } from '../../lib/utils';
 
+const SIMULATED = import.meta.env?.VITE_DATA_MODE === 'local';
 const TICK_MS = 2000;
+const POLL_MS = 60_000; // asks our own server; it only calls EODHD when its cache is due
 const SPARK = 48;
 
 const gauss = (rnd = Math.random) => {
@@ -19,9 +23,21 @@ const gauss = (rnd = Math.random) => {
 };
 
 const historyCache = new Map();
+let realHistory = {}; // ticker -> real daily candles from the server
 
-/** Deterministic daily candles ending near the reference price. */
+/**
+ * Daily candles for a ticker: the real ones when the server has them, otherwise (demo mode,
+ * or a symbol with no data) the deterministic simulation below.
+ */
 export function generateHistory(ticker, days = 260) {
+  const real = realHistory[ticker];
+  if (real?.length) return real.length > days ? real.slice(-days) : real;
+  return simulateHistory(ticker, days);
+}
+export const hasRealHistory = (ticker) => !!realHistory[ticker]?.length;
+
+/** Deterministic simulated daily candles ending near the reference price. */
+function simulateHistory(ticker, days = 260) {
   const key = `${ticker}:${days}`;
   if (historyCache.has(key)) return historyCache.get(key);
   const ref = STOCK_MAP[ticker] || GLOBAL_MAP[ticker];
@@ -78,7 +94,7 @@ const subs = new Set();
 
 function init() {
   for (const s of universe) {
-    const hist = generateHistory(s.ticker);
+    const hist = simulateHistory(s.ticker);
     const prevClose = hist[hist.length - 2].close;
     const open = hist[hist.length - 1].open;
     const price = hist[hist.length - 1].close;
@@ -89,12 +105,16 @@ function init() {
       high: Math.max(open, price), low: Math.min(open, price),
       change: price - prevClose, changePct: ((price - prevClose) / prevClose) * 100,
       volume: hist[hist.length - 1].volume, spark, dir: 0, ts: Date.now(), ref: s.price, vol: s.vol,
+      real: false, live: false, asOf: null,
     };
   }
   computeIndices();
 }
 
 function computeIndices() {
+  // The NSE indices (NASI, NSE 20, NSE 25) are not in the real data feed, and estimating them
+  // from a handful of stocks would be wrong, so outside demo mode they are simply absent.
+  if (!SIMULATED) { indices = {}; return; }
   const nse = NSE_STOCKS.map((s) => quotes[s.ticker]);
   const capNow = nse.reduce((a, q) => a + q.price * STOCK_MAP[q.ticker].shares, 0);
   const capPrev = nse.reduce((a, q) => a + q.prevClose * STOCK_MAP[q.ticker].shares, 0);
@@ -143,14 +163,125 @@ function tick() {
   subs.forEach((fn) => fn());
 }
 
-init();
-let timer = null;
-const start = () => { if (!timer) timer = setInterval(tick, TICK_MS); };
-const stop = () => { clearInterval(timer); timer = null; };
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+// ---- real data (normal mode) ------------------------------------------------
+
+let status = SIMULATED
+  ? { mode: 'simulated', source: null, updatedAt: null, error: null }
+  : { mode: 'loading', source: null, updatedAt: null, error: null };
+const setStatus = (patch) => { status = { ...status, ...patch }; };
+const notify = () => { version++; subs.forEach((fn) => fn()); };
+
+const roundTo = (v, dp) => (v == null || !Number.isFinite(v) ? v : Number(v.toFixed(Math.max(dp, 0))));
+
+function applyQuotes(data) {
+  const next = { ...quotes };
+  for (const [t, r] of Object.entries(data.quotes || {})) {
+    const prev = quotes[t];
+    if (!prev || r?.price == null) continue;
+    const dp = prev.dp ?? 2;
+    const price = roundTo(r.price, dp);
+    next[t] = {
+      ...prev,
+      price,
+      prevClose: r.prevClose ?? price,
+      open: r.open ?? price,
+      high: r.high ?? price,
+      low: r.low ?? price,
+      change: r.change ?? 0,
+      changePct: r.changePct ?? 0,
+      volume: r.volume ?? 0,
+      spark: r.spark?.length > 1 ? r.spark : [r.prevClose ?? price, price],
+      dir: prev.real ? Math.sign(price - prev.price) : 0,
+      ts: Date.parse(r.asOf) || Date.now(),
+      real: true,
+      live: !!r.live,
+      asOf: r.asOf ?? null,
+    };
+  }
+  quotes = next;
+  setStatus({ mode: 'real', source: data.source, updatedAt: data.updatedAt, error: data.error || null });
 }
-start();
+
+function applyHistory(data) {
+  const out = {};
+  for (const [t, candles] of Object.entries(data.history || {})) {
+    const dp = quotes[t]?.dp ?? 2;
+    out[t] = candles.map((c) => ({
+      date: c.date,
+      open: roundTo(c.open ?? c.close, dp), high: roundTo(c.high ?? c.close, dp), low: roundTo(c.low ?? c.close, dp), close: roundTo(c.close, dp),
+      volume: c.volume ?? 0,
+    }));
+  }
+  realHistory = out;
+}
+
+async function getJSON(path) {
+  const res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Market data request failed (${res.status})`);
+  return body;
+}
+
+async function pollQuotes() {
+  try {
+    applyQuotes(await getJSON('/api/market/quotes'));
+  } catch (e) {
+    // Keep the last real prices on screen; just record why they are not updating.
+    setStatus(status.mode === 'real' ? { error: e.message } : { mode: 'error', error: e.message });
+  }
+  notify();
+}
+
+let historyLoadedAt = 0;
+async function loadHistory() {
+  try {
+    applyHistory(await getJSON('/api/market/history'));
+    historyLoadedAt = Date.now();
+  } catch (e) {
+    console.warn('[prices] history unavailable:', e.message);
+  }
+}
+
+let started = null;
+let pollTimer = null;
+const schedule = () => {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    if (!document.hidden) {
+      await pollQuotes();
+      if (Date.now() - historyLoadedAt > 6 * 3600_000) await loadHistory(); // new daily closes
+    }
+    schedule();
+  }, POLL_MS);
+};
+
+/**
+ * Loads real prices once (after sign-in) and keeps them updated. Resolves when the first
+ * load has finished or failed, so the app can wait for it and never flash made-up numbers.
+ */
+function startRealData() {
+  if (SIMULATED) return Promise.resolve();
+  if (!started) {
+    started = Promise.all([pollQuotes(), loadHistory()]).then(() => { notify(); schedule(); });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && status.mode === 'real') pollQuotes(); });
+    }
+  }
+  return started;
+}
+
+// ---- start ------------------------------------------------------------------
+
+init();
+if (SIMULATED) {
+  let timer = null;
+  const start = () => { if (!timer) timer = setInterval(tick, TICK_MS); };
+  const stop = () => { clearInterval(timer); timer = null; };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+  }
+  start();
+}
 
 export const priceStore = {
   subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
@@ -158,4 +289,7 @@ export const priceStore = {
   getQuotes: () => quotes,
   getIndices: () => indices,
   getQuote: (t) => quotes[t],
+  getStatus: () => status,
+  start: startRealData,
+  isSimulated: SIMULATED,
 };

@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { base44 } from '../api/base44Client';
+import { base44, getProfiles } from '../api/base44Client';
 import { useToast } from '../components/ui/toast';
 
 export function useEntityList(name, { sort = '-created_date', filter, limit, enabled = true } = {}) {
@@ -38,4 +38,11 @@ export function useAI(task, context, { enabled = true, key = [] } = {}) {
     enabled,
     staleTime: 60_000,
   });
+}
+
+/** Public display names for a list of emails: { [email]: { full_name, username, profile_picture } }. */
+export function useProfiles(emails = []) {
+  const list = [...new Set(emails.filter(Boolean).map((e) => e.toLowerCase()))].sort();
+  const { data = {} } = useQuery({ queryKey: ['profiles', list.join(',')], queryFn: () => getProfiles(list), enabled: list.length > 0, staleTime: 5 * 60_000 });
+  return data;
 }

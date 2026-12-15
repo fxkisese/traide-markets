@@ -103,7 +103,7 @@ export default function AdvancedPriceChart({ ticker, height = 360, defaultRange 
             <Tooltip content={<Tip dp={dp} />} />
             <Bar yAxisId="v" dataKey="volume" fill="#8b8b8b" opacity={0.35} isAnimationActive={false} />
             {zones.slice(-4).map((z, i) => (
-              <ReferenceArea key={i} yAxisId="p" y1={z.price_low} y2={z.price_high} fill={z.type === 'demand' ? '#10b981' : '#f43f5e'} fillOpacity={0.06} stroke={z.type === 'demand' ? '#10b981' : '#f43f5e'} strokeOpacity={0.25} strokeDasharray="3 3" />
+              <ReferenceArea key={`zone-${i}`} yAxisId="p" y1={z.price_low} y2={z.price_high} fill={z.type === 'demand' ? '#10b981' : '#f43f5e'} fillOpacity={0.06} stroke={z.type === 'demand' ? '#10b981' : '#f43f5e'} strokeOpacity={0.25} strokeDasharray="3 3" />
             ))}
             {overlays.bb && <Line yAxisId="p" dataKey="bbU" stroke="#22d3ee" strokeOpacity={0.5} dot={false} strokeWidth={1} isAnimationActive={false} />}
             {overlays.bb && <Line yAxisId="p" dataKey="bbL" stroke="#22d3ee" strokeOpacity={0.5} dot={false} strokeWidth={1} isAnimationActive={false} />}
@@ -112,7 +112,7 @@ export default function AdvancedPriceChart({ ticker, height = 360, defaultRange 
               : <Area yAxisId="p" dataKey="close" stroke={up ? '#10b981' : '#f43f5e'} strokeWidth={2} fill={`url(#area-${ticker})`} isAnimationActive={false} />}
             {overlays.sma20 && <Line yAxisId="p" dataKey="sma20" stroke="#fbbf24" dot={false} strokeWidth={1.3} isAnimationActive={false} />}
             {overlays.sma50 && <Line yAxisId="p" dataKey="sma50" stroke="#a78bfa" dot={false} strokeWidth={1.3} isAnimationActive={false} />}
-            {levels.map((l, i) => <ReferenceLine key={i} yAxisId="p" y={l.value} stroke={l.color} strokeDasharray="4 4" label={{ value: l.label, position: 'insideLeft', fill: l.color, fontSize: 10 }} />)}
+            {levels.map((l, i) => <ReferenceLine key={`level-${i}`} yAxisId="p" y={l.value} stroke={l.color} strokeDasharray="4 4" label={{ value: l.label, position: 'insideLeft', fill: l.color, fontSize: 10 }} />)}
             {live && <ReferenceLine yAxisId="p" y={live.price} stroke={up ? '#10b981' : '#f43f5e'} strokeDasharray="2 2" label={{ value: fmtNum(live.price, dp), position: 'right', fill: '#fff', fontSize: 10 }} />}
           </ComposedChart>
         </ResponsiveContainer>

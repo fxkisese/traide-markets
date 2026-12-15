@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Flag, CheckCircle2, Trash2, Eye, ShieldAlert, Clock, Sparkles } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Badge, Button, Tabs, Empty, Stat, Avatar } from '../components/ui';
-import { useEntityList, useEntityMutations } from '../lib/hooks';
+import { useEntityList, useEntityMutations, useProfiles } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
 import { authorOf } from '../components/social/SocialPostCard';
 import { cn, timeAgo } from '../lib/utils';
@@ -12,6 +12,7 @@ export default function Moderation() {
   const { user } = useAuth();
   const { data: reports = [] } = useEntityList('Report');
   const { data: posts = [] } = useEntityList('SocialPost');
+  const profiles = useProfiles([...posts.map((p) => p.user_email), ...reports.map((r) => r.reporter_email)]);
   const rm = useEntityMutations('Report', { successMsg: { update: 'Report updated' } });
   const pm = useEntityMutations('SocialPost', { successMsg: { delete: 'Post removed' } });
   const [tab, setTab] = useState('pending');
@@ -33,8 +34,8 @@ export default function Moderation() {
         {list.length === 0 && <Card><Empty icon={CheckCircle2} title="Queue clear" body="No reports in this state." /></Card>}
         {list.map((r) => {
           const p = postMap[r.post_id];
-          const a = p ? authorOf(p.user_email, user) : null;
-          const reporter = authorOf(r.reporter_email, user);
+          const a = p ? authorOf(p.user_email, user, profiles) : null;
+          const reporter = authorOf(r.reporter_email, user, profiles);
           return (
             <Card key={r.id} className="p-4">
               <div className="flex flex-wrap items-center gap-2">

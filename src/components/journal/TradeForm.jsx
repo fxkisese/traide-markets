@@ -2,9 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, NotebookPen } from 'lucide-react';
 import { Dialog, Button, Field, Input, Select, Textarea, Switch, Segmented } from '../ui';
 import ScreenshotUpload from './ScreenshotUpload';
+import { AccountForm } from './AccountManager';
 import { GLOBAL_SYMBOLS, GLOBAL_MAP } from '../nse/nseData';
 import { priceStore } from '../market/priceEngine';
-import { cn } from '../../lib/utils';
+import { useLivePrice } from '../market/useLivePrice';
+import { cn, fmtNum } from '../../lib/utils';
+
+const quoteOf = (symbol) => priceStore.getQuote(symbol)?.price ?? '';
 
 const blank = () => ({
   account_id: '', symbol: 'EURUSD', asset_type: 'forex', direction: 'Long', status: 'open', trade_type: 'Day Trade',
@@ -15,16 +19,39 @@ const blank = () => ({
 
 export default function TradeForm({ open, onClose, onSubmit, initial, accounts = [], saving }) {
   const [f, setF] = useState(blank());
+  const [addingAccount, setAddingAccount] = useState(false);
+  const [formError, setFormError] = useState('');
+  // The entry price the form last filled in by itself. While Entry still shows it, a new symbol
+  // brings its own live price; once you type your own price, it is left alone.
+  const [autoEntry, setAutoEntry] = useState(null);
+  const live = useLivePrice(f.symbol);
   useEffect(() => {
     if (!open) return;
-    if (initial) setF({ ...blank(), ...initial, entry_date: initial.entry_date?.slice(0, 16) ?? '', exit_date: initial.exit_date?.slice(0, 16) ?? '' });
-    else {
+    setFormError('');
+    setAddingAccount(!initial && accounts.length === 0);
+    if (initial) {
+      setAutoEntry(null);
+      setF({ ...blank(), ...initial, entry_date: initial.entry_date?.slice(0, 16) ?? '', exit_date: initial.exit_date?.slice(0, 16) ?? '' });
+    } else {
       const b = blank();
       b.account_id = accounts[0]?.id ?? '';
-      b.entry_price = priceStore.getQuote(b.symbol)?.price ?? '';
+      b.entry_price = quoteOf(b.symbol);
+      setAutoEntry(b.entry_price);
       setF(b);
     }
   }, [open, initial]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeSymbol = (s) => {
+    const price = quoteOf(s);
+    const keepTyped = f.entry_price !== '' && f.entry_price != null && String(f.entry_price) !== String(autoEntry);
+    if (!keepTyped) setAutoEntry(price);
+    setF((x) => ({ ...x, symbol: s, asset_type: GLOBAL_MAP[s]?.asset ?? x.asset_type, entry_price: keepTyped ? x.entry_price : price }));
+  };
+  const fillLivePrice = () => {
+    if (live?.price == null) return;
+    setAutoEntry(live.price);
+    setF((x) => ({ ...x, entry_price: live.price }));
+  };
 
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? (e.target.type === 'number' ? e.target.value : e.target.value) : e }));
   const n = (v) => (v === '' || v == null ? null : Number(v));
@@ -37,6 +64,12 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
 
   const submit = (e) => {
     e.preventDefault();
+    if (!f.account_id || !accounts.some((a) => a.id === f.account_id)) {
+      setAddingAccount(accounts.length === 0);
+      setFormError(accounts.length ? 'Choose which account this trade belongs to.' : 'Add a trading account first, then log the trade.');
+      return;
+    }
+    setFormError('');
     const data = {
       ...f,
       entry_price: n(f.entry_price), exit_price: n(f.exit_price), quantity: n(f.quantity), stop_loss: n(f.stop_loss), take_profit: n(f.take_profit),
@@ -50,10 +83,18 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
   return (
     <Dialog open={open} onClose={onClose} size="lg" icon={NotebookPen} title={initial ? 'Edit trade' : 'Log a trade'} subtitle="Global markets journal · forex, indices, crypto, commodities"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} loading={saving}>{initial ? 'Save changes' : 'Log trade'}</Button></>}>
+      {addingAccount && (
+        <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+          <p className="mb-3 text-sm font-semibold text-slate-100">{accounts.length ? 'New trading account' : 'Add your first trading account'}</p>
+          <AccountForm onSaved={(acc) => { setAddingAccount(false); setFormError(''); if (acc?.id) setF((x) => ({ ...x, account_id: acc.id })); }}
+            onCancel={accounts.length ? () => setAddingAccount(false) : undefined} />
+        </div>
+      )}
+      {formError && <p role="alert" className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{formError}</p>}
       <form onSubmit={submit} className="space-y-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label="Symbol" className="col-span-2 sm:col-span-1">
-            <Select value={f.symbol} onChange={(e) => { const s = e.target.value; setF((x) => ({ ...x, symbol: s, asset_type: GLOBAL_MAP[s]?.asset ?? x.asset_type, entry_price: x.entry_price || priceStore.getQuote(s)?.price || '' })); }}
+            <Select value={f.symbol} onChange={(e) => changeSymbol(e.target.value)}
               options={GLOBAL_SYMBOLS.filter((g) => g.ticker !== 'VIX').map((g) => ({ value: g.ticker, label: g.ticker }))} />
           </Field>
           <Field label="Direction" className="col-span-2 sm:col-span-1">
@@ -66,12 +107,21 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
               ))}
             </div>
           </Field>
-          <Field label="Account"><Select value={f.account_id} onChange={set('account_id')} options={accounts.map((a) => ({ value: a.id, label: a.name }))} /></Field>
+          <Field label="Account">
+            <Select value={f.account_id} onChange={(e) => { if (e.target.value === '__new') setAddingAccount(true); else { setFormError(''); setF((x) => ({ ...x, account_id: e.target.value })); } }}
+              options={[...(f.account_id ? [] : [{ value: '', label: accounts.length ? 'Choose account…' : 'No accounts yet' }]), ...accounts.map((a) => ({ value: a.id, label: a.name })), { value: '__new', label: '+ New account…' }]} />
+          </Field>
           <Field label="Status"><Select value={f.status} onChange={set('status')} options={['open', 'closed']} /></Field>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <Field label="Entry"><Input type="number" step="any" value={f.entry_price} onChange={set('entry_price')} required /></Field>
+          <Field label="Entry" hint={live?.price != null && (
+            <button type="button" onClick={fillLivePrice} className="num hover:text-emerald-300" title="Fill in the current price">
+              Live {fmtNum(live.price, GLOBAL_MAP[f.symbol]?.dp ?? 2)} · use
+            </button>
+          )}>
+            <Input type="number" step="any" value={f.entry_price} onChange={set('entry_price')} required />
+          </Field>
           <Field label="Stop loss"><Input type="number" step="any" value={f.stop_loss} onChange={set('stop_loss')} /></Field>
           <Field label="Take profit"><Input type="number" step="any" value={f.take_profit} onChange={set('take_profit')} /></Field>
           <Field label="Size (lots)"><Input type="number" step="any" value={f.quantity} onChange={set('quantity')} /></Field>

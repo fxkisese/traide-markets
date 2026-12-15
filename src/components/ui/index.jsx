@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ArrowUpRight, ArrowDownRight, Loader2 } from 'lucide-react';
 import { cn, fmtPct, initials } from '../../lib/utils';
 
@@ -129,7 +130,8 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
   }, [open, onClose]);
   if (!open) return null;
   const w = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' }[size];
-  return (
+  // Rendered on <body> so the sticky header (and its price ticker) can never sit on top of it.
+  return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div className="absolute inset-0 animate-fadeUp bg-black/30" onClick={onClose} />
       <div role="dialog" aria-modal="true" className={cn('card relative flex max-h-[92vh] w-full animate-fadeUp flex-col overflow-hidden rounded-b-none bg-surface shadow-pop sm:rounded-xl', w)}>
@@ -146,7 +148,8 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex items-center justify-end gap-2 border-t border-slate-800 bg-slate-900 px-5 py-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
