@@ -2,9 +2,11 @@
  * Shared price store; components subscribe through useLivePrice / useLivePrices.
  *
  * Normal mode: real prices from the API server (GET /api/market/quotes: Pyth real-time where it has the symbol, EODHD otherwise).
- *   Each quote carries `real: true`, `live` (true = delayed live price, false = a daily close)
- *   and `asOf`. Nothing is made up: symbols the server has no data for keep `real: false`,
- *   and the UI should not present those as market prices.
+ *   Each quote carries `real: true`, `status` ('live' | 'delayed' | 'close'), `stale` (the provider
+ *   failed or ran out of budget; this is the last saved value) and `asOf`. Nothing is made up:
+ *   symbols the server has no data for keep `real: false` and `unavailable: true`, and the UI
+ *   should not present those as market prices.
+ *   Extra symbols (a watchlist) are added with setWatchSymbols() and polled with the rest.
  * Demo mode (VITE_DATA_MODE=local): the original random simulator, clearly labelled as such.
  */
 import { NSE_STOCKS, GLOBAL_SYMBOLS, NSE_INDICES, STOCK_MAP, GLOBAL_MAP } from '../nse/nseData';
@@ -12,7 +14,9 @@ import { mulberry32, hashStr } from '../../lib/utils';
 
 const SIMULATED = import.meta.env?.VITE_DATA_MODE === 'local';
 const TICK_MS = 2000;
-const POLL_MS = 60_000; // default; the server suggests its own interval (10 s while Pyth is live)
+const POLL_MS = 60_000; // default; the server suggests its own interval (15 s while Pyth is live)
+const MIN_POLL_MS = 15_000;
+const MAX_POLL_MS = 60_000;
 let pollMs = POLL_MS;
 const SPARK = 48;
 
@@ -41,7 +45,7 @@ export const hasRealHistory = (ticker) => !!realHistory[ticker]?.length;
 function simulateHistory(ticker, days = 260) {
   const key = `${ticker}:${days}`;
   if (historyCache.has(key)) return historyCache.get(key);
-  const ref = STOCK_MAP[ticker] || GLOBAL_MAP[ticker];
+  const ref = STOCK_MAP[ticker] || GLOBAL_MAP[ticker] || extraMeta[ticker];
   const base = ref?.price ?? 100;
   const vol = ref?.vol ? ref.vol * 9 : 0.016 * (ref?.beta ?? 1);
   const rnd = mulberry32(hashStr(ticker) ^ 0x9e3779b9);
@@ -84,31 +88,37 @@ function simulateHistory(ticker, days = 260) {
 // ---- live store ------------------------------------------------------------
 
 const universe = [
-  ...NSE_STOCKS.map((s) => ({ ...s, asset: 'nse', vol: 0.0011 * s.beta, dp: 2 })),
-  ...GLOBAL_SYMBOLS,
+  ...NSE_STOCKS.map((s) => ({ ...s, asset: 'nse', cls: 'stocks', market: 'NSE', label: s.ticker, vol: 0.0011 * s.beta, dp: 2 })),
+  ...GLOBAL_SYMBOLS.map((g) => ({ ...g, cls: g.asset })),
 ];
+const extraMeta = {}; // symbols added from a watchlist: { ticker, name, label, cls, market, dp, price }
+let watchSymbols = [];
 
 let quotes = {};
 let indices = {};
 let version = 0;
 const subs = new Set();
 
-function init() {
-  for (const s of universe) {
+function seed(s) {
+  {
     const hist = simulateHistory(s.ticker);
     const prevClose = hist[hist.length - 2].close;
     const open = hist[hist.length - 1].open;
     const price = hist[hist.length - 1].close;
     const spark = hist.slice(-SPARK).map((c) => c.close);
     quotes[s.ticker] = {
-      ticker: s.ticker, name: s.name, asset: s.asset, dp: s.dp ?? 2, sector: s.sector,
+      ticker: s.ticker, name: s.name, label: s.label || s.ticker, asset: s.asset, cls: s.cls, market: s.market, dp: s.dp ?? 2, sector: s.sector,
       price, prevClose, open,
       high: Math.max(open, price), low: Math.min(open, price),
       change: price - prevClose, changePct: ((price - prevClose) / prevClose) * 100,
       volume: hist[hist.length - 1].volume, spark, dir: 0, ts: Date.now(), ref: s.price, vol: s.vol,
-      real: false, live: false, asOf: null,
+      real: false, live: false, asOf: null, status: SIMULATED ? 'simulated' : null, stale: false, unavailable: !SIMULATED,
     };
   }
+}
+
+function init() {
+  for (const s of universe) seed(s);
   computeIndices();
 }
 
@@ -175,9 +185,20 @@ const notify = () => { version++; subs.forEach((fn) => fn()); };
 const roundTo = (v, dp) => (v == null || !Number.isFinite(v) ? v : Number(v.toFixed(Math.max(dp, 0))));
 
 function applyQuotes(data) {
+  // Instruments the server describes but this page has not seen yet (watchlist symbols).
+  for (const [t, m] of Object.entries(data.instruments || {})) {
+    if (!quotes[t]) {
+      extraMeta[t] = { ticker: t, name: m.name, label: m.label, asset: m.cls, cls: m.cls, market: m.market, dp: m.dp ?? 2, price: data.quotes?.[t]?.price ?? 100, vol: 0.002 };
+      seed(extraMeta[t]);
+    }
+  }
   const next = { ...quotes };
+  for (const [t, m] of Object.entries(data.instruments || {})) {
+    if (next[t]) next[t] = { ...next[t], label: m.label || next[t].label, name: m.name || next[t].name, cls: m.cls || next[t].cls, market: m.market || next[t].market, dp: m.dp ?? next[t].dp };
+  }
+  for (const t of data.unavailable || []) if (next[t]) next[t] = { ...next[t], real: false, live: false, unavailable: true, status: null };
   for (const [t, r] of Object.entries(data.quotes || {})) {
-    const prev = quotes[t];
+    const prev = next[t];
     if (!prev || r?.price == null) continue;
     const dp = prev.dp ?? 2;
     const price = roundTo(r.price, dp);
@@ -196,16 +217,21 @@ function applyQuotes(data) {
       ts: Date.parse(r.asOf) || Date.now(),
       real: true,
       live: !!r.live,
+      status: r.status || (r.live ? 'delayed' : 'close'),
+      stale: !!r.stale,
+      realtime: !!r.realtime,
+      source: r.source || null,
+      unavailable: false,
       asOf: r.asOf ?? null,
     };
   }
   quotes = next;
-  pollMs = Math.min(300_000, Math.max(10_000, (Number(data.refreshSeconds) || 60) * 1000));
+  pollMs = Math.min(MAX_POLL_MS, Math.max(MIN_POLL_MS, (Number(data.refreshSeconds) || 60) * 1000));
   setStatus({ mode: 'real', source: data.source, updatedAt: data.updatedAt, error: data.error || null });
 }
 
 function applyHistory(data) {
-  const out = {};
+  const out = { ...realHistory };
   for (const [t, candles] of Object.entries(data.history || {})) {
     const dp = quotes[t]?.dp ?? 2;
     out[t] = candles.map((c) => ({
@@ -224,9 +250,14 @@ async function getJSON(path) {
   return body;
 }
 
+const withSymbols = (path) => {
+  const extra = watchSymbols.filter((t) => !universe.some((u) => u.ticker === t));
+  return extra.length ? `${path}?symbols=${encodeURIComponent(extra.join(','))}` : path;
+};
+
 async function pollQuotes() {
   try {
-    applyQuotes(await getJSON('/api/market/quotes'));
+    applyQuotes(await getJSON(withSymbols('/api/market/quotes')));
   } catch (e) {
     // Keep the last real prices on screen; just record why they are not updating.
     setStatus(status.mode === 'real' ? { error: e.message } : { mode: 'error', error: e.message });
@@ -237,7 +268,7 @@ async function pollQuotes() {
 let historyLoadedAt = 0;
 async function loadHistory() {
   try {
-    applyHistory(await getJSON('/api/market/history'));
+    applyHistory(await getJSON(withSymbols('/api/market/history')));
     historyLoadedAt = Date.now();
   } catch (e) {
     console.warn('[prices] history unavailable:', e.message);
@@ -272,6 +303,24 @@ function startRealData() {
   return started;
 }
 
+/**
+ * Symbols to price on top of the built-in ones (the user's watchlist). New ones are fetched at once.
+ * In demo mode they are simulated like the rest.
+ */
+function setWatchSymbols(list) {
+  const next = [...new Set((list || []).filter(Boolean))].sort();
+  if (next.join(',') === watchSymbols.join(',')) return;
+  const added = next.filter((t) => !watchSymbols.includes(t) && !quotes[t]);
+  watchSymbols = next;
+  if (!added.length) return;
+  if (SIMULATED) {
+    for (const t of added) seed({ ticker: t, name: t, label: t.startsWith('P:') ? t.split('.').pop() : t, asset: 'other', cls: null, dp: 2, price: 100, vol: 0.002 });
+    notify();
+  } else if (started) {
+    pollQuotes().then(loadHistory).then(notify);
+  }
+}
+
 // ---- start ------------------------------------------------------------------
 
 init();
@@ -293,5 +342,6 @@ export const priceStore = {
   getQuote: (t) => quotes[t],
   getStatus: () => status,
   start: startRealData,
+  setWatchSymbols,
   isSimulated: SIMULATED,
 };

@@ -25,7 +25,7 @@ export default function NSEJournal({ onLog }) {
   const confirmClose = () => {
     const px = Number(exit.price);
     const pnl = (px - closing.price_kes) * closing.quantity - closing.brokerage_fee_kes - estimateFees(px * closing.quantity);
-    update.mutate({ id: closing.id, data: { status: 'closed', exit_price_kes: px, pnl_kes: Number(pnl.toFixed(2)), lesson_learned: exit.lesson } }, { onSuccess: () => setClosing(null) });
+    update.mutate({ id: closing.id, data: { status: 'closed', exit_price_kes: px, pnl_kes: Number(pnl.toFixed(2)), lesson_learned: exit.lesson, closed_at: new Date().toISOString() } }, { onSuccess: () => setClosing(null) });
   };
 
   return (

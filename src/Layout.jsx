@@ -5,7 +5,7 @@ import { NAV } from './nav';
 import { cn, timeAgo } from './lib/utils';
 import { useAuth } from './lib/AuthContext';
 import { useEntityList, useEntityMutations } from './lib/hooks';
-import NSETickerStrip from './components/nse/NSETickerStrip';
+import MarketTickerStrip from './components/market/MarketTickerStrip';
 import CommandPalette from './components/CommandPalette';
 import { SidebarSearch, TraderStatusWidget, MarketPulse, QuickActions } from './components/sidebar/SidebarWidgets';
 import { Avatar } from './components/ui';
@@ -246,14 +246,14 @@ export default function Layout() {
               </Link>
             </div>
           </div>
-          <NSETickerStrip />
+          <MarketTickerStrip />
         </header>
 
         <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-4 sm:px-6 sm:py-5 lg:py-6">
           <div key={loc.pathname} className="animate-fadeUp"><Outlet /></div>
         </main>
         <footer className="border-t border-slate-800 px-4 py-4 text-center text-2xs text-slate-500 sm:px-6 sm:text-xs">
-          Traide Markets · Educational tool. Not investment advice. Prices from Pyth (real-time FX, gold, crypto) and EODHD (NSE, delayed); fundamentals are reference values.
+          Traide Markets · Educational tool. Not investment advice. Prices from Pyth (real-time where available) and EODHD (delayed or daily close, marked as such); fundamentals are reference values.
         </footer>
       </div>
       <MobileTabBar onMore={() => setMobileOpen(true)} moreOpen={mobileOpen} />

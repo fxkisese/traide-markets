@@ -67,9 +67,56 @@ function googleToken(claims = {}, { key = gKey.privateKey, kid = 'e2e' } = {}) {
   return `${body}.${createSign('RSA-SHA256').update(body).sign(key).toString('base64url')}`;
 }
 
+// A stand-in for Pyth and EODHD: the key may read BTC (feed 1) and EUR/USD (327) only; EODHD has
+// a delayed USD/KES price and Safaricom daily closes. No real provider is called.
+const MARKET_CACHE = `e2e-${tag}:`;
+const marketCalls = { eodhd: 0, pythProbes: 0 };
+const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const reply = (status, body) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const marketFetch = async (url, opts = {}) => {
+  const u = new URL(url);
+  if (u.host === 'pyth-lazer.dourolabs.app') {
+    const { priceFeedIds } = JSON.parse(opts.body);
+    if (priceFeedIds.length === 1) marketCalls.pythProbes++;
+    const refused = priceFeedIds.find((id) => ![1, 327].includes(id));
+    if (refused) return reply(403, `Not entitled: feed ${refused} (no grant accepts this feed)`);
+    const now = Date.now() * 1000;
+    return reply(200, { parsed: { timestampUs: String(now), priceFeeds: priceFeedIds.map((id) => ({ priceFeedId: id, price: id === 1 ? '4500000000000' : '108000', exponent: id === 1 ? -8 : -5, feedUpdateTimestamp: now, publisherCount: 5 })) } });
+  }
+  if (u.host === 'pyth.dourolabs.app' && u.pathname === '/v1/symbols') {
+    return reply(200, [
+      { pyth_lazer_id: 1, symbol: 'Crypto.BTC/USD', description: 'Bitcoin', asset_type: 'crypto', exponent: -8, state: 'stable' },
+      { pyth_lazer_id: 327, symbol: 'FX.EUR/USD', description: 'Euro / US Dollar', asset_type: 'fx', exponent: -5, state: 'stable' },
+      { pyth_lazer_id: 922, symbol: 'Equity.US.AAPL/USD', description: 'Apple', asset_type: 'equity', exponent: -5, state: 'stable' },
+      { pyth_lazer_id: 9001, symbol: 'Equity.US.AMD/USD', description: 'Advanced Micro Devices', asset_type: 'equity', exponent: -5, state: 'stable' },
+    ]);
+  }
+  if (u.host === 'pyth.dourolabs.app' && u.pathname.endsWith('/history')) {
+    const t = [2, 1, 0].map((n) => Date.parse(`${day(n)}T00:00:00Z`) / 1000);
+    const c = u.searchParams.get('symbol') === 'Crypto.BTC/USD' ? [44000, 44500, 45100] : [1.07, 1.075, 1.08];
+    return reply(200, { s: 'ok', t, o: c, h: c, l: c, c, v: [0, 0, 0] });
+  }
+  if (u.host === 'eodhd.com') {
+    if (u.pathname === '/api/user') return reply(200, { subscriptionType: 'e2e', dailyRateLimit: 100000, apiRequests: marketCalls.eodhd, apiRequestsDate: day(0) });
+    marketCalls.eodhd++;
+    if (u.pathname.startsWith('/api/real-time/')) {
+      const codes = [decodeURIComponent(u.pathname.split('/').pop()), ...(u.searchParams.get('s') || '').split(',').filter(Boolean)];
+      return reply(200, codes.map((code) => (code === 'USDKES.FOREX'
+        ? { code, timestamp: Math.floor(Date.now() / 1000) - 60, close: 129.5, previousClose: 129, change: 0.5, change_p: 0.3876 }
+        : { code, timestamp: 'NA', close: 'NA' })));
+    }
+    if (u.pathname === '/api/eod/SAFARI.XNAI') return reply(200, [{ date: day(3), open: 30, high: 31, low: 29, close: 30, volume: 1 }, { date: day(2), open: 30, high: 32, low: 30, close: 31.5, volume: 1 }]);
+    if (u.pathname.startsWith('/api/eod/')) return reply(200, []);
+  }
+  return reply(404, { error: 'not stubbed' });
+};
+
 const dist = path.join(ROOT, 'dist');
 const server = createAppServer({
-  handle: createApi({ db, adminEmails: [ADMIN], secureCookies: false, googleClientId: GOOGLE_CLIENT, fetchImpl: googleFetch }),
+  handle: createApi({
+    db, adminEmails: [ADMIN], secureCookies: false, googleClientId: GOOGLE_CLIENT, fetchImpl: googleFetch,
+    market: { apiKey: 'e2e-eodhd-key', pythKey: 'e2e-pyth-key', fetchImpl: marketFetch, cachePrefix: MARKET_CACHE },
+  }),
   distDir: existsSync(path.join(dist, 'index.html')) ? dist : null,
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -202,7 +249,8 @@ try {
   const seeded = (await s('GET', 'entities/NSETrade')).body || [];
   check('seeded account has demo trades', r.status === 200 && seeded.length > 0, seeded.length);
   check('demo trades not visible to others', !(await b('GET', 'entities/NSETrade')).body.some((t) => t.created_by === seedEmail));
-  check('demo members cannot sign in', (await client()('POST', 'auth/login', { email: 'wanjiru@demo.traide', password: 'disabled' })).status === 401);
+  // 429 once repeated test runs have locked the shared demo account: still no way in.
+  check('demo members cannot sign in', [401, 429].includes((await client()('POST', 'auth/login', { email: 'wanjiru@demo.traide', password: 'disabled' })).status));
   const again = await runNode(['server/seed.js', '--email', seedEmail], process.env);
   check('seeding twice does not duplicate', again.status === 0 && (await s('GET', 'entities/NSETrade')).body.length === seeded.length);
 
@@ -276,6 +324,55 @@ try {
   check('delete: nothing left with her email', (await db('select count(*)::int n from app_session s join app_user u on u.id = s.user_id where u.email = $1', [mail('carol')]))[0].n === 0);
   check('delete: other users untouched', (await b('GET', 'entities/Trade')).body.length === bobBefore && (await b('GET', 'auth/me')).status === 200);
 
+  console.log('market data, watchlist, briefing');
+  {
+    const m = client();
+    await signup(m, 'market');
+    check('quotes: signed out refused', (await client()('GET', 'market/quotes')).status === 401);
+    r = await m('GET', `market/quotes?symbols=${encodeURIComponent('P:Equity.US.AMD/USD,NOPE')}`);
+    const q = r.body?.quotes || {};
+    check('quotes: served', r.status === 200 && r.body.source === 'Pyth + EODHD', r.status);
+    check('quotes: BTC real-time from Pyth', q.BTCUSD?.price === 45000 && q.BTCUSD.status === 'live' && q.BTCUSD.source === 'Pyth', JSON.stringify(q.BTCUSD));
+    check('quotes: change vs previous daily close', Math.abs(q.BTCUSD?.changePct - ((45000 - 44500) / 44500) * 100) < 1e-9 && q.BTCUSD.spark.length === 3);
+    check('quotes: USD/KES delayed from EODHD', q.USDKES?.price === 129.5 && q.USDKES.status === 'delayed' && q.USDKES.change === 0.5);
+    check('quotes: Nairobi stock from daily closes', q.SCOM?.price === 31.5 && q.SCOM.status === 'close' && q.SCOM.prevClose === 30);
+    check('quotes: no data means unavailable, not invented', !q.AAPL && r.body.unavailable.includes('AAPL') && r.body.unavailable.includes('US500'));
+    check('quotes: names and asset classes sent', r.body.instruments.US500?.label === 'S&P 500' && r.body.instruments.EURUSD?.cls === 'forex' && r.body.instruments.SCOM?.market === 'NSE');
+    check('quotes: watchlist symbol added, unknown one ignored', r.body.unavailable.includes('P:Equity.US.AMD/USD') && !r.body.instruments.NOPE);
+    check('quotes: refresh every 15 s while real-time', r.body.refreshSeconds === 15);
+    const saved = (await db('select data from market_cache where key = $1', [`${MARKET_CACHE}pyth:access`]))[0]?.data || {};
+    check('pyth: entitlements found per feed and saved', saved['1']?.ok === true && saved['922']?.ok === false && saved['9001']?.ok === false);
+    const probes = marketCalls.pythProbes;
+    await m('GET', 'market/quotes');
+    check('pyth: entitlements not re-checked on every request', marketCalls.pythProbes === probes);
+    r = await m('GET', 'market/history');
+    check('history: Pyth and EODHD candles', r.status === 200 && r.body.history.BTCUSD?.length === 3 && r.body.history.SCOM?.length === 2);
+    r = await m('GET', 'market/search?q=amd');
+    check('search: Pyth catalogue', r.status === 200 && r.body.results.some((x) => x.symbol === 'P:Equity.US.AMD/USD' && x.cls === 'stocks' && x.available === false));
+    r = await m('GET', 'market/search?q=safari');
+    check('search: Nairobi stocks by name', r.body.results[0]?.symbol === 'SCOM' && r.body.results[0].market === 'NSE');
+    r = await m('GET', 'market/search?q=gold');
+    check('search: built-in instruments by name', r.body.results[0]?.symbol === 'XAUUSD');
+
+    r = await m('GET', 'market/briefing');
+    check('briefing: global overview with no watchlist or trades', r.status === 200 && r.body.personalized === false && /Market summary/.test(r.body.text) && /first trade/.test(r.body.text), r.status);
+    check('briefing: falls back to the fact template without a model', r.body.generatedBy === 'template');
+    r = await m('POST', 'entities/WatchlistItem', { symbol: 'BTCUSD', name: 'Bitcoin', label: 'BTC', asset_class: 'crypto', market: 'Crypto' });
+    check('watchlist: add any instrument', r.status === 201 && r.body.symbol === 'BTCUSD', r.status);
+    check('watchlist: same symbol twice refused', (await m('POST', 'entities/WatchlistItem', { symbol: 'BTCUSD' })).status === 409);
+    check('watchlist: private to its owner', !(await b('GET', 'entities/WatchlistItem')).body.some((w) => w.symbol === 'BTCUSD' && w.created_by === mail('market')));
+    await m('POST', 'entities/Trade', { symbol: 'EURUSD', status: 'closed', pnl: 120, entry_date: new Date().toISOString(), exit_date: new Date().toISOString() });
+    r = await m('GET', 'market/briefing');
+    check('briefing: personalised to watchlist and trades', r.body.personalized === true && r.body.focus.includes('BTCUSD') && r.body.focus.includes('EURUSD') && /1 closed trade/.test(r.body.text), JSON.stringify(r.body.focus));
+
+    // The EODHD budget: with 18 of 20 daily calls used, nothing more is spent.
+    const { createEodhd } = await import('../server/eodhd.js');
+    let spent = 0;
+    const tight = createEodhd({ apiKey: 'x', fetchImpl: async (url) => (new URL(url).pathname === '/api/user' ? reply(200, { dailyRateLimit: 20, apiRequests: 18, apiRequestsDate: day(0) }) : (spent++, reply(200, []))) });
+    await tight.refresh([{ symbol: 'USDKES', code: 'USDKES.FOREX', priority: 1, live: true }, { symbol: 'SCOM', code: 'SAFARI.XNAI', priority: 3, live: false }]);
+    check('eodhd: stays inside the daily budget', spent === 0 && tight.quote('USDKES') === null);
+  }
+
   if (existsSync(path.join(dist, 'index.html'))) {
     console.log('built app (dist/)');
     const page = await fetch(`${base}/Journal`);
@@ -289,6 +386,7 @@ try {
   console.log(`  FAIL crashed: ${e.message}`);
 } finally {
   await db('delete from app_user where email = any($1)', [[...created]]).catch((e) => console.log('cleanup failed:', e.message));
+  await db('delete from market_cache where key like $1', [`${MARKET_CACHE}%`]).catch(() => {});
   server.close();
   await pool.end();
   console.log(`\n${passed} passed, ${failed} failed (test accounts removed)`);

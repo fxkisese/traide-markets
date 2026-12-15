@@ -20,6 +20,7 @@
     "app:assets": "capacitor-assets generate --iconBackgroundColor \"#171717\" --iconBackgroundColorDark \"#171717\" --splashBackgroundColor \"#f6f7f8\" --splashBackgroundColorDark \"#121212\""
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@capacitor/core": "^9.2.0",
     "@capacitor/splash-screen": "^9.0.2",
     "@fontsource-variable/inter": "^5.1.0",

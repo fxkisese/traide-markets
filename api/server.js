@@ -12,7 +12,8 @@ function getHandler() {
       adminEmails: (process.env.ADMIN_EMAILS || '').split(','),
       secureCookies: process.env.NODE_ENV !== 'development',
       googleClientId: process.env.GOOGLE_CLIENT_ID || null,
-      market: { apiKey: process.env.EODHD_API_KEY, pythKey: process.env.PYTH_API_KEY, liveSeconds: process.env.MARKET_LIVE_SECONDS, historySeconds: process.env.MARKET_HISTORY_SECONDS },
+      market: { apiKey: process.env.EODHD_API_KEY, pythKey: process.env.PYTH_API_KEY, liveSeconds: process.env.MARKET_LIVE_SECONDS },
+      ai: { anthropicKey: process.env.ANTHROPIC_API_KEY || null, gatewayUrl: process.env.NEON_AI_GATEWAY_BASE_URL || null, gatewayToken: process.env.NEON_AI_GATEWAY_TOKEN || null, model: process.env.BRIEFING_MODEL || null },
     });
   }
   return handle;

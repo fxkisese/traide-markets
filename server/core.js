@@ -12,6 +12,7 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'no
 import { promisify } from 'node:util';
 import TABLES from './tables.js';
 import { createMarket } from './market.js';
+import { createBriefing } from './briefing.js';
 import { verifyGoogleIdToken } from './google.js';
 
 const scrypt = promisify(scryptCb);
@@ -59,8 +60,10 @@ function parseCookies(header = '') {
   return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k, v]) => k && v).map(([k, v]) => [k, decodeURIComponent(v)]));
 }
 
-export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, googleClientId = null, fetchImpl = fetch }) {
-  const market = marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null;
+export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch }) {
+  const market = marketOptions?.market
+    || (marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null);
+  const briefing = market ? createBriefing({ db, market, ai }) : null;
   const admins = new Set(adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
   const columnCache = new Map();
 
@@ -479,12 +482,17 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         const rows = await db(`select email, full_name, username, profile_picture from app_user where email = any($1)`, [emails]);
         return { status: 200, body: Object.fromEntries(rows.map((r) => [r.email, { full_name: r.full_name || r.username || r.email.split('@')[0], username: r.username || r.email.split('@')[0], profile_picture: r.profile_picture }])) };
       }
-      if (seg[0] === 'market' && (seg[1] === 'quotes' || seg[1] === 'history') && method === 'GET') {
-        // Real prices (server/market.js). Signed-in users only, so nobody else spends the API key's quota.
+      if (seg[0] === 'market' && ['quotes', 'history', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {
+        // Real prices (server/market.js). Signed-in users only, so nobody else spends the API keys' quota.
         const user = await currentUser(headers);
         if (!user) fail(401, 'Not signed in.');
         if (!market) fail(503, 'Market data is not set up. Add PYTH_API_KEY and/or EODHD_API_KEY to the server environment.');
-        return { status: 200, body: seg[1] === 'quotes' ? await market.quotes() : await market.history() };
+        // Extra symbols (a watchlist) on top of the built-in instruments; unknown ones are ignored.
+        const symbols = String(query.symbols || '').split(',').map((s) => s.trim()).filter((s) => s && s.length <= 90).slice(0, 50);
+        if (seg[1] === 'quotes') return { status: 200, body: await market.quotes(symbols) };
+        if (seg[1] === 'history') return { status: 200, body: await market.history(symbols) };
+        if (seg[1] === 'search') return { status: 200, body: await market.search(String(query.q || '')) };
+        return { status: 200, body: await briefing(user) };
       }
       if (seg[0] === 'health') return { status: 200, body: { ok: true } };
       fail(404, 'Not found');
@@ -492,6 +500,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
       if (e instanceof HttpError) return { status: e.status, body: e.code ? { error: e.message, code: e.code } : { error: e.message } };
       // Postgres "bad value" errors (for example a date the database cannot read) are the caller's mistake.
       if (typeof e?.code === 'string' && e.code.startsWith('22')) return { status: 400, body: { error: `Invalid value: ${e.message}` } };
+      if (e?.code === '23505') return { status: 409, body: { error: 'That is already saved.', code: 'duplicate' } };
       console.error('[api]', e);
       return { status: 500, body: { error: 'Server error. Please try again.' } };
     }
