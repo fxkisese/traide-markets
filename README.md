@@ -32,6 +32,7 @@ Needs Node 20.12 or newer and a Postgres database (a free Neon project works). T
 | `ADMIN_EMAILS` | recommended | Comma-separated emails that get the admin role on sign-up or sign-in. |
 | `EODHD_API_KEY` | for prices | eodhd.com API token: Nairobi stocks, USD/KES, VIX and the daily candles behind every chart. |
 | `PYTH_API_KEY` | optional | Pyth Pro key: real-time prices for the symbols the key is entitled to (now EUR/USD, USD/JPY, gold, BTC, ETH). Feeds it refuses fall back to EODHD. See `server/pyth.js`. |
+| `GOOGLE_CLIENT_ID` | optional | OAuth 2.0 **Web** client ID from Google Cloud Console. Turns on "Sign in with Google" (web only; hidden in the store apps). No client secret is needed. |
 | `MARKET_LIVE_SECONDS`, `MARKET_HISTORY_SECONDS` | no | How often the server fetches prices (defaults suit the free plan). |
 | `PORT`, `HOST` | no | Where `npm start` listens (default `8787`, `0.0.0.0`). |
 | `USE_HTTPS` | no | Default `true` in production: Secure cookies and HSTS. Set `false` only while testing over plain http. |

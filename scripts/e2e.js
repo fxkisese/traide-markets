@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, generateKeyPairSync, createSign } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,9 +49,27 @@ function check(name, ok, detail = '') {
   else { failed++; console.log(`  FAIL ${name}${detail ? ` (${detail})` : ''}`); }
 }
 
+// Sign in with Google, without Google: tokens are signed with a throwaway key, and the API is given
+// that key's public half in place of Google's (fetchImpl answers the certs request).
+const GOOGLE_CLIENT = 'e2e-client.apps.googleusercontent.com';
+const gKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const gOther = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const gJwks = { keys: [{ ...gKey.publicKey.export({ format: 'jwk' }), kid: 'e2e', alg: 'RS256', use: 'sig' }] };
+const googleFetch = async (url) => {
+  if (url !== 'https://www.googleapis.com/oauth2/v3/certs') throw new Error(`unexpected fetch ${url}`);
+  return new Response(JSON.stringify(gJwks), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } });
+};
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+function googleToken(claims = {}, { key = gKey.privateKey, kid = 'e2e' } = {}) {
+  const t = Math.floor(Date.now() / 1000);
+  const body = `${b64({ alg: 'RS256', kid, typ: 'JWT' })}.${b64({
+    iss: 'https://accounts.google.com', aud: GOOGLE_CLIENT, iat: t, exp: t + 3600, email_verified: true, ...claims })}`;
+  return `${body}.${createSign('RSA-SHA256').update(body).sign(key).toString('base64url')}`;
+}
+
 const dist = path.join(ROOT, 'dist');
 const server = createAppServer({
-  handle: createApi({ db, adminEmails: [ADMIN], secureCookies: false }),
+  handle: createApi({ db, adminEmails: [ADMIN], secureCookies: false, googleClientId: GOOGLE_CLIENT, fetchImpl: googleFetch }),
   distDir: existsSync(path.join(dist, 'index.html')) ? dist : null,
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -187,6 +205,56 @@ try {
   check('demo members cannot sign in', (await client()('POST', 'auth/login', { email: 'wanjiru@demo.traide', password: 'disabled' })).status === 401);
   const again = await runNode(['server/seed.js', '--email', seedEmail], process.env);
   check('seeding twice does not duplicate', again.status === 0 && (await s('GET', 'entities/NSETrade')).body.length === seeded.length);
+
+  console.log('sign in with Google');
+  {
+    const gsub = (n) => `e2e-${tag}-${n}`;
+    check('providers lists Google', (await client()('GET', 'auth/providers')).body?.google === GOOGLE_CLIENT);
+    created.add(mail('gnew'));
+    const g = client();
+    r = await g('POST', 'auth/google', { credential: googleToken({ sub: gsub(1), email: mail('gnew'), name: 'G New' }) });
+    check('new Google account', r.status === 200 && r.body.email === mail('gnew') && r.body.full_name === 'G New' && r.body.google === true && r.body.has_password === false, r.status);
+    const gid = r.body.id;
+    check('signed in after Google', (await g('GET', 'auth/me')).body?.id === gid);
+    r = await client()('POST', 'auth/google', { credential: googleToken({ sub: gsub(1), email: mail('gnew') }) });
+    check('same Google account, same user', r.status === 200 && r.body.id === gid);
+    r = await client()('POST', 'auth/login', { email: mail('gnew'), password: PASSWORD });
+    check('password sign-in refused for Google-only account', r.status === 401 && /Google/.test(r.body.error));
+    const bad = async (name, credential) => check(name, (await client()('POST', 'auth/google', { credential })).status === 401);
+    await bad('Google: wrong audience refused', googleToken({ sub: gsub(1), email: mail('gnew'), aud: 'someone-else' }));
+    await bad('Google: expired token refused', googleToken({ sub: gsub(1), email: mail('gnew'), exp: Math.floor(Date.now() / 1000) - 600 }));
+    await bad('Google: forged signature refused', googleToken({ sub: gsub(1), email: mail('gnew') }, { key: gOther.privateKey }));
+    await bad('Google: wrong issuer refused', googleToken({ sub: gsub(1), email: mail('gnew'), iss: 'https://evil.example' }));
+    await bad('Google: unverified email refused', googleToken({ sub: gsub(9), email: mail('gunverified'), email_verified: false }));
+    await bad('Google: garbage refused', 'not-a-token');
+
+    // Linking Google to an existing password account needs that account's password.
+    const p = client();
+    await signup(p, 'glink');
+    const pid = (await p('GET', 'auth/me')).body.id;
+    const linkTok = googleToken({ sub: gsub(2), email: mail('glink') });
+    r = await client()('POST', 'auth/google', { credential: linkTok });
+    check('link: asks for the password', r.status === 409 && r.body.code === 'link_password', r.status);
+    r = await client()('POST', 'auth/google', { credential: linkTok, password: 'wrong-password-123' });
+    check('link: wrong password refused', r.status === 401 && r.body.code === 'link_password');
+    r = await client()('POST', 'auth/google', { credential: linkTok, password: PASSWORD });
+    check('link: right password links', r.status === 200 && r.body.id === pid && r.body.google === true && r.body.has_password === true);
+    r = await client()('POST', 'auth/google', { credential: googleToken({ sub: gsub(2), email: mail('glink') }) });
+    check('linked: Google signs straight in', r.status === 200 && r.body.id === pid);
+    check('linked: password still works', (await client()('POST', 'auth/login', { email: mail('glink'), password: PASSWORD })).status === 200);
+    r = await client()('POST', 'auth/google', { credential: googleToken({ sub: gsub(3), email: mail('glink') }) });
+    check('another Google account for the same email refused', r.status === 409);
+
+    // Deleting a Google-only account: a recent Google sign-in replaces the password.
+    const old = Math.floor(Date.now() / 1000) - 20 * 60;
+    r = await g('POST', 'auth/delete', { confirm: 'DELETE', google_credential: googleToken({ sub: gsub(2), email: mail('glink') }) });
+    check('delete via Google: other Google account refused', r.status === 403);
+    r = await g('POST', 'auth/delete', { confirm: 'DELETE', google_credential: googleToken({ sub: gsub(1), email: mail('gnew'), iat: old }) });
+    check('delete via Google: old sign-in refused', r.status === 403);
+    check('delete via Google: no password, no Google refused', (await g('POST', 'auth/delete', { confirm: 'DELETE' })).status === 403);
+    r = await g('POST', 'auth/delete', { confirm: 'DELETE', google_credential: googleToken({ sub: gsub(1), email: mail('gnew') }) });
+    check('delete via Google: account deleted', r.status === 200 && !(await db('select 1 from app_user where id = $1', [gid])).length);
+  }
 
   console.log('delete my account');
   const c = client();

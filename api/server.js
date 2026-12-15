@@ -11,6 +11,7 @@ function getHandler() {
       db: (text, params) => sql.query(text, params),
       adminEmails: (process.env.ADMIN_EMAILS || '').split(','),
       secureCookies: process.env.NODE_ENV !== 'development',
+      googleClientId: process.env.GOOGLE_CLIENT_ID || null,
       market: { apiKey: process.env.EODHD_API_KEY, pythKey: process.env.PYTH_API_KEY, liveSeconds: process.env.MARKET_LIVE_SECONDS, historySeconds: process.env.MARKET_HISTORY_SECONDS },
     });
   }

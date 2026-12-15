@@ -13,7 +13,7 @@ export const onDataChange = (fn) => (listeners.add(fn), () => listeners.delete(f
 const emit = (entity) => listeners.forEach((fn) => fn(entity));
 
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 
 async function request(method, path, { body, query } = {}) {
@@ -30,7 +30,7 @@ async function request(method, path, { body, query } = {}) {
     throw new ApiError(0, 'Cannot reach the server. Check your connection.');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data.error || `Request failed (${res.status})`, data.code);
   return data;
 }
 
@@ -66,10 +66,14 @@ export const base44 = {
     },
     async updateMe(patch) { const u = await request('PATCH', 'auth/me', { body: patch }); emit('User'); return u; },
     async login(email, password, { remember = true } = {}) { const u = await request('POST', 'auth/login', { body: { email, password, remember } }); emit('User'); return u; },
+    /** Sign in with Google. password: only when linking Google to an existing password account. */
+    async google(credential, { remember = true, password } = {}) { const u = await request('POST', 'auth/google', { body: { credential, remember, password } }); emit('User'); return u; },
+    /** Which extra sign-in methods the server has set up: { google: clientId | null }. */
+    providers: () => request('GET', 'auth/providers').catch(() => ({ google: null })),
     async signup(email, password, full_name) { const u = await request('POST', 'auth/signup', { body: { email, password, full_name } }); emit('User'); return u; },
-    /** Permanently deletes the account and all its data. Needs the password; signs out on success. */
-    async deleteAccount(password) {
-      await request('POST', 'auth/delete', { body: { password, confirm: 'DELETE' } });
+    /** Permanently deletes the account and all its data. Needs the password (or a fresh Google sign-in); signs out on success. */
+    async deleteAccount(password, { googleCredential } = {}) {
+      await request('POST', 'auth/delete', { body: { password, google_credential: googleCredential, confirm: 'DELETE' } });
       window.location.href = '/';
     },
     isAuthenticated: async () => !!(await base44.auth.me()),
