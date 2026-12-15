@@ -48,3 +48,113 @@
 .recharts-tooltip-cursor { fill: rgb(var(--c-slate-100) / .04); }
 .recharts-polar-grid line, .recharts-polar-grid path { stroke: rgb(var(--c-chart-grid)); }
 .recharts-text { fill: #737373; font-size: 11px; font-family: 'Inter Variable', Inter, system-ui, sans-serif; }
+
+/* ============================================================================
+   Phones and the installed apps
+   ----------------------------------------------------------------------------
+   <html> carries platform-ios | platform-android | platform-web (index.html),
+   plus is-native inside the store apps and is-standalone when installed.
+   ========================================================================== */
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --tabbar-h: 58px;
+}
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+
+/* Grid and flex children may shrink below their content: wide charts and labels no longer push the page sideways. */
+.grid > * { min-width: 0; }
+
+/* Bars: header on top, tab bar at the bottom (phones). */
+.app-bar { padding-top: var(--safe-top); }
+.tab-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  border-top: 1px solid rgb(var(--c-slate-800));
+  background: rgb(var(--c-ink));
+}
+.tab-bar-inner { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--tabbar-h); }
+.tab-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 10.5px; font-weight: 500; letter-spacing: .01em; color: rgb(var(--c-slate-500));
+  transition: color .15s ease, transform .15s ease;
+}
+.tab-item .tab-icon { display: grid; place-items: center; height: 28px; width: 52px; border-radius: 999px; transition: background-color .2s ease; }
+.tab-item[aria-current='page'], .tab-item.is-active { color: rgb(var(--c-slate-100)); }
+.tab-item:active { transform: scale(.94); }
+/* Room for the tab bar under the content on phones. */
+@media (max-width: 1023px) {
+  .with-tabbar { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom)); }
+  /* 16px stops iOS from zooming into a field when it is tapped. */
+  .input, input, select, textarea { font-size: 16px !important; }
+  .drawer-panel { padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); }
+}
+
+/* Bottom sheets (dialogs on phones) */
+.sheet-grabber { display: none; }
+@media (max-width: 639px) {
+  .sheet { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; padding-bottom: var(--safe-bottom); }
+  .sheet-grabber { display: block; width: 36px; height: 5px; border-radius: 999px; margin: 8px auto 0; background: rgb(var(--c-slate-700)); }
+}
+
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.drawer-in { animation: drawer-in .32s cubic-bezier(.32, .72, 0, 1); }
+@media (max-width: 639px) { .sheet { animation: sheet-in .36s cubic-bezier(.32, .72, 0, 1); } }
+@media (prefers-reduced-motion: reduce) { .drawer-in, .sheet { animation: none !important; } }
+
+/* Tables on phones scroll sideways inside their card, never the page. */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+
+/* ---------------------------------------------------------------- iOS ---- */
+/* Apple's system type, frosted bars, softer corners, hairlines, springy touch. */
+.platform-ios body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter Variable', Inter, system-ui, sans-serif;
+  letter-spacing: -0.003em;
+}
+.platform-ios .recharts-text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .platform-ios .app-bar, .platform-ios .tab-bar {
+    background: rgb(var(--c-ink) / .72);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+  .platform-ios .drawer-panel { background: rgb(var(--c-surface) / .86); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); }
+}
+@media (-webkit-min-device-pixel-ratio: 2) {
+  .platform-ios .app-bar { border-bottom-width: .5px; }
+  .platform-ios .tab-bar { border-top-width: .5px; }
+}
+.platform-ios .tab-item { font-size: 10px; font-weight: 600; letter-spacing: .015em; }
+.platform-ios .tab-item[aria-current='page'], .platform-ios .tab-item.is-active { color: rgb(var(--c-primary)); }
+@media (max-width: 1023px) {
+  .platform-ios .card { border-radius: 18px; box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 8px 24px -12px rgb(0 0 0 / .10); }
+  .platform-ios .page-title { font-size: 30px; line-height: 1.12; font-weight: 700; letter-spacing: -0.022em; }
+  .platform-ios button:not(:disabled):active, .platform-ios a:active { opacity: .7; transition: opacity .05s; }
+  .platform-ios .sheet { border-top-left-radius: 22px !important; border-top-right-radius: 22px !important; }
+}
+
+/* ------------------------------------------------------------ Android ---- */
+/* Material 3: Roboto, tonal surfaces, a pill behind the active tab, gentle elevation. */
+.platform-android body { font-family: Roboto, 'Google Sans', 'Inter Variable', Inter, system-ui, sans-serif; }
+.platform-android .recharts-text { font-family: Roboto, system-ui, sans-serif; }
+.platform-android .tab-bar { background: rgb(var(--c-surface)); border-top-color: transparent; box-shadow: 0 -1px 3px rgb(0 0 0 / .06); }
+.platform-android .tab-bar-inner { height: 66px; }
+.platform-android .tab-item { gap: 4px; font-size: 11.5px; font-weight: 500; letter-spacing: .02em; }
+.platform-android .tab-item .tab-icon { height: 32px; width: 60px; }
+.platform-android .tab-item[aria-current='page'] .tab-icon, .platform-android .tab-item.is-active .tab-icon { background: rgb(var(--c-slate-900)); }
+.platform-android .tab-item[aria-current='page'], .platform-android .tab-item.is-active { color: rgb(var(--c-slate-100)); font-weight: 600; }
+@media (max-width: 1023px) {
+  .platform-android { --tabbar-h: 66px; }
+  .platform-android .card { border-radius: 16px; border-color: transparent; box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 1px 3px 1px rgb(0 0 0 / .04); }
+  .platform-android .page-title { font-size: 26px; line-height: 1.2; font-weight: 500; letter-spacing: 0; }
+  .platform-android .sheet { border-top-left-radius: 28px !important; border-top-right-radius: 28px !important; }
+}
+
+/* Keyboard shortcut hints mean nothing on touch screens. */
+@media (hover: none) and (pointer: coarse) { .kbd { display: none; } }

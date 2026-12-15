@@ -121,6 +121,43 @@ Open the port in the VM's firewall and in the Oracle security list. Sign-in need
 
 `vercel.json` and `api/server.js` still let the same API run on Vercel if you ever want that. Nothing depends on them.
 
+## Phones and app stores
+
+The same app runs in three ways, and each phone gets its own look:
+
+- **Phones in the browser.** Under 1024px wide there's a bottom tab bar (Home, Journal, NSE, Community, More) and a slide-out menu, and dialogs open as bottom sheets. Content stays clear of the notch and the home bar.
+- **iOS** (Safari, the installed app, the App Store app): Apple's system font, frosted translucent bars, large bold page titles, softer corners and touch feedback.
+- **Android**: Roboto, Material 3 navigation with a pill behind the active tab, and tonal cards.
+
+`index.html` puts `platform-ios`, `platform-android` or `platform-web` on `<html>` before the first paint, so the right look shows without a flash. The styles live in the "Phones and the installed apps" section of `src/index.css`.
+
+### Installable web app
+
+`public/manifest.webmanifest`, the icons in `public/icons/` and `public/sw.js` make the site installable:
+- **Android (Chrome):** menu → Install app.
+- **iPhone (Safari):** Share → Add to Home Screen.
+
+It opens full screen with its own icon. The service worker only caches the app's own files. It never touches `/api`, so data is always live and never stored on the phone by it.
+
+### Store apps (Capacitor)
+
+`android/` and `ios/` are native projects built from `capacitor.config.json`. They load the live site (`server.url`), which has three effects:
+- Sign-in cookies keep working (bundling the files instead would break sign-in on iOS).
+- Every deploy updates the apps straight away, with no store re-submission.
+- The phone needs internet access to use the app.
+
+Before you publish:
+- **Change `appId`** (`com.traidemarkets.app`) to a reverse domain you own, then run `npm run app:sync`. Stores don't allow changing it after the first upload.
+- **Change `server.url`** if the site moves to your own domain.
+
+| Command | What it does |
+| --- | --- |
+| `npm run app:android` | Syncs and opens the Android project in Android Studio. Build there, or use Build → Generate Signed App Bundle for Google Play. |
+| `npm run app:ios` | Syncs and opens the iOS project in Xcode. **Needs a Mac:** run it there after `npm ci`. Windows can't finish the iOS sync. |
+| `npm run app:assets` | Regenerates every app icon and launch-screen size from the images in `assets/`. |
+
+Publishing needs a Google Play developer account ($25, one time) and an Apple Developer account ($99 a year). Apple reviews apps that mainly show a website strictly (guideline 4.2), so describe the journal and analysis features clearly when you submit.
+
 ## How it fits together
 
 ```

@@ -13,9 +13,15 @@
     "preview": "vite preview",
     "migrate": "node server/migrate.js",
     "seed": "node server/seed.js",
-    "test:e2e": "node scripts/e2e.js"
+    "test:e2e": "node scripts/e2e.js",
+    "app:sync": "cap sync",
+    "app:android": "cap sync android && cap open android",
+    "app:ios": "cap sync ios && cap open ios",
+    "app:assets": "capacitor-assets generate --iconBackgroundColor \"#171717\" --iconBackgroundColorDark \"#171717\" --splashBackgroundColor \"#f6f7f8\" --splashBackgroundColorDark \"#121212\""
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/splash-screen": "^9.0.2",
     "@fontsource-variable/inter": "^5.1.0",
     "@fontsource/jetbrains-mono": "^5.1.0",
     "@neon/config": "^1.14.20",
@@ -32,6 +38,10 @@
     "tailwind-merge": "^2.5.4"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.2.5",

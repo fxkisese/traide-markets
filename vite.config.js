@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(__dirname, 'src') },
   },
-  server: { port: 5173, open: false, proxy: { '/api': 'http://localhost:8787' } },
+  // API_URL lets a second copy of the app point at another API (for example one on a test database).
+  server: { port: 5173, open: false, proxy: { '/api': process.env.API_URL || 'http://localhost:8787' } },
   build: { chunkSizeWarningLimit: 1600 },
 });

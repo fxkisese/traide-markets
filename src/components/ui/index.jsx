@@ -94,7 +94,7 @@ export const Switch = ({ checked, onChange, label }) => (
 /* ---------------------------------- Tabs ---------------------------------- */
 export function Tabs({ tabs, value, onChange, className, size = 'md' }) {
   return (
-    <div className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-slate-900 p-1', className)}>
+    <div className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-slate-900 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
       {tabs.map((t) => {
         const v = typeof t === 'string' ? t : t.value;
         const Icon = t.icon;
@@ -133,9 +133,10 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
   // Rendered on <body> so the sticky header (and its price ticker) can never sit on top of it.
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-fadeUp bg-black/30" onClick={onClose} />
-      <div role="dialog" aria-modal="true" className={cn('card relative flex max-h-[92vh] w-full animate-fadeUp flex-col overflow-hidden rounded-b-none bg-surface shadow-pop sm:rounded-xl', w)}>
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800/80 px-5 py-4">
+      <div className="absolute inset-0 animate-fadeUp bg-black/40" onClick={onClose} />
+      <div role="dialog" aria-modal="true" className={cn('sheet card relative flex max-h-[92vh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none bg-surface shadow-pop sm:animate-fadeUp sm:rounded-xl', w)}>
+        <div className="sheet-grabber" aria-hidden="true" />
+        <div className="flex items-start justify-between gap-4 border-b border-slate-800/80 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-center gap-3">
             {Icon && <Icon className="h-5 w-5 text-slate-400" />}
             <div>
@@ -143,10 +144,10 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
               {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
             </div>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200" aria-label="Close"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} className="-m-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-800 hover:text-slate-200 sm:m-0 sm:h-auto sm:w-auto sm:rounded-lg sm:p-1.5" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 border-t border-slate-800 bg-slate-900 px-5 py-3">{footer}</div>}
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">{children}</div>
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 bg-slate-900 px-4 py-3 sm:px-5">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -192,18 +193,18 @@ export const Delta = ({ value, className, icon = true, suffix = '%', dp = 2 }) =
 /* ---------------------------------- Stat ---------------------------------- */
 export function Stat({ label, value, sub, delta, icon: Icon, tone = 'blue', spark, className, valueClass }) {
   return (
-    <Card className={cn('group overflow-hidden p-4', className)}>
+    <Card className={cn('group overflow-hidden p-3.5 sm:p-4', className)}>
       <div className="flex items-start justify-between">
         <p className="label">{label}</p>
         {Icon && <Icon className="h-4 w-4 text-slate-600" />}
       </div>
-      <p className={cn('num mt-3 text-2xl font-semibold leading-none tracking-tight text-slate-100', valueClass)}>{value}</p>
+      <p className={cn('num mt-2.5 truncate text-[22px] font-semibold leading-none tracking-tight text-slate-100 sm:mt-3 sm:text-2xl', valueClass)}>{value}</p>
       <div className="mt-2 flex items-end justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-xs text-slate-500">
           {delta != null && <Delta value={delta} />}
           {sub && <span className="truncate">{sub}</span>}
         </div>
-        {spark && <Sparkline data={spark} width={72} height={22} />}
+        {spark && <Sparkline data={spark} width={72} height={22} className="hidden shrink-0 sm:block" />}
       </div>
     </Card>
   );
@@ -246,20 +247,20 @@ export function ScoreRing({ value = 0, size = 120, stroke = 9, label, sublabel, 
 /* -------------------------------- PageHeader ------------------------------ */
 export const PageHeader = ({ icon: Icon, title, subtitle, eyebrow, actions, tone = 'blue' }) => {
   return (
-    <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex items-center gap-3.5">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+      <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
         {Icon && (
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-slate-800 bg-surface">
+          <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg border border-slate-800 bg-surface sm:grid">
             <Icon className="h-5 w-5 text-slate-300" />
           </span>
         )}
-        <div>
-          {eyebrow && <p className="mb-0.5 text-xs text-slate-500">{eyebrow}</p>}
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100 sm:text-2xl">{title}</h1>
-          {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        <div className="min-w-0">
+          {eyebrow && <p className="mb-0.5 text-xs font-medium text-slate-500">{eyebrow}</p>}
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-slate-100">{title}</h1>
+          {subtitle && <p className="mt-1 text-[13px] leading-snug text-slate-500 sm:text-sm">{subtitle}</p>}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 [&>a]:flex-1 [&>button]:flex-1 sm:[&>a]:flex-none sm:[&>button]:flex-none">{actions}</div>}
     </div>
   );
 };

@@ -1,0 +1,31 @@
+{
+  "appId": "com.traidemarkets.app",
+  "appName": "Traide Markets",
+  "webDir": "dist",
+  "server": {
+    "url": "https://traide-markets.vercel.app",
+    "allowNavigation": ["traide-markets.vercel.app"],
+    "cleartext": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f6f7f8",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "android": {
+    "backgroundColor": "#f6f7f8",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": false,
+      "backgroundColor": "#f6f7f8",
+      "showSpinner": false
+    }
+  }
+}

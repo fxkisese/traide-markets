@@ -68,7 +68,7 @@ export default function Home() {
     <div className="space-y-5">
       {/* Hero */}
       <Card className="overflow-hidden">
-        <div className="relative flex flex-col gap-6 p-5 sm:p-6 xl:flex-row xl:items-start">
+        <div className="relative flex flex-col gap-5 p-4 sm:gap-6 sm:p-6 xl:flex-row xl:items-start">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-slate-500">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-100 sm:text-[28px]">
@@ -83,18 +83,18 @@ export default function Home() {
               {' '}You have <span className="text-slate-200">{openNse.length} open NSE positions</span> and your discipline score is <span className={cn(comp.score >= 75 ? 'text-emerald-400' : 'text-amber-400')}>{comp.score}</span>.
               {streak.n >= 2 && <> You're on a <span className={streak.win ? 'text-emerald-400' : 'text-rose-400'}>{streak.n}-trade {streak.win ? 'winning' : 'losing'} streak</span>{streak.win ? '. Stay humble.' : '. Consider sizing down.'}</>}
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Link to="/Journal?new=1"><Button variant="primary" icon={Plus}>Log trade</Button></Link>
-              <Link to="/Checklist"><Button icon={ShieldCheck}>Pre-trade check</Button></Link>
-              <Link to="/Coach"><Button variant="ghost" icon={Bot}>Ask coach</Button></Link>
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <Link to="/Journal?new=1" className="col-span-2 sm:col-span-1"><Button variant="primary" icon={Plus} className="h-11 w-full sm:h-9 sm:w-auto">Log trade</Button></Link>
+              <Link to="/Checklist"><Button icon={ShieldCheck} className="h-10 w-full sm:h-9 sm:w-auto">Pre-trade check</Button></Link>
+              <Link to="/Coach"><Button icon={Bot} className="h-10 w-full sm:h-9 sm:w-auto sm:border-transparent sm:bg-transparent">Ask coach</Button></Link>
             </div>
-            <div className="mt-5 flex items-center gap-6">
-              <ScoreRing value={comp.score} size={104} label="Discipline" sublabel={comp.status} />
-              <div className="hidden space-y-2.5 sm:block">
+            <div className="mt-5 flex items-center gap-4 sm:gap-6">
+              <ScoreRing value={comp.score} size={96} label="Discipline" sublabel={comp.status} />
+              <div className="min-w-0 flex-1 space-y-2.5 sm:flex-none">
               {comp.rules.slice(0, 4).map((r) => (
                 <div key={r.id} className="flex items-center gap-2 text-xs">
-                  <span className={cn('h-1.5 w-1.5 rounded-full', r.status === 'pass' ? 'bg-emerald-400' : r.status === 'warn' ? 'bg-amber-400' : 'bg-rose-400')} />
-                  <span className="w-44 truncate text-slate-400">{r.label}</span>
+                  <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', r.status === 'pass' ? 'bg-emerald-400' : r.status === 'warn' ? 'bg-amber-400' : 'bg-rose-400')} />
+                  <span className="min-w-0 flex-1 truncate text-slate-400 sm:w-44 sm:flex-none">{r.label}</span>
                   <span className="num text-slate-300">{Math.round(r.adherence * 100)}%</span>
                 </div>
               ))}

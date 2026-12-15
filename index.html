@@ -2,20 +2,39 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f7f8" />
+    <!-- viewport-fit=cover: draw under the iPhone notch / home bar; the layout pads with env(safe-area-inset-*). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f7f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Kenyan-first trading journal and market intelligence for the Nairobi Securities Exchange." />
+    <!-- Installable app (Add to Home Screen) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Traide" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
     <script>
-      // Apply the saved theme before first paint (see src/lib/theme.js).
+      // Before first paint: the saved theme (see src/lib/theme.js) and the platform (see src/lib/platform.js),
+      // so iOS and Android get their own look without a flash.
       (function () {
+        var d = document.documentElement;
         try {
           var p = localStorage.getItem('traide:theme') || 'light';
           var dark = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-          if (dark) document.documentElement.classList.add('dark');
+          if (dark) d.classList.add('dark');
         } catch (e) {}
+        var ua = navigator.userAgent;
+        var cap = window.Capacitor && window.Capacitor.getPlatform ? window.Capacitor.getPlatform() : 'web';
+        var ios = cap === 'ios' || /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var android = cap === 'android' || /Android/.test(ua);
+        d.classList.add(ios ? 'platform-ios' : android ? 'platform-android' : 'platform-web');
+        if (cap !== 'web') d.classList.add('is-native');
+        if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) d.classList.add('is-standalone');
       })();
     </script>
     <title>TRAIDE Markets — NSE Trading Intelligence</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23171717'/><path d='M7 21l6-7 5 4 7-9' stroke='%23ffffff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
   </head>
   <body>
     <div id="root"></div>

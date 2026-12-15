@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, Menu, Bell, X, Clock, Sparkles, Heart, UserPlus, MessageCircle, Settings } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Menu, Bell, X, Clock, Sparkles, Heart, UserPlus, MessageCircle, Settings, LayoutDashboard, BookOpenText, Landmark, Users, LayoutGrid } from 'lucide-react';
 import { NAV } from './nav';
 import { cn, timeAgo } from './lib/utils';
 import { useAuth } from './lib/AuthContext';
@@ -101,7 +101,7 @@ function Notifications() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="card absolute right-0 z-50 mt-2 w-80 animate-fadeUp overflow-hidden bg-surface shadow-pop">
+          <div className="card absolute right-0 z-50 mt-2 w-[min(20rem,calc(100vw-1.5rem))] animate-fadeUp overflow-hidden bg-surface shadow-pop">
             <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
               <p className="text-[13px] font-semibold text-slate-50">Notifications</p>
               {unread > 0 && <button onClick={() => items.filter((n) => !n.read).forEach((n) => update.mutate({ id: n.id, data: { read: true } }))} className="text-2xs font-medium text-blue-400 hover:text-blue-300">Mark all read</button>}
@@ -126,6 +126,35 @@ function Notifications() {
         </>
       )}
     </div>
+  );
+}
+
+// The five places people go most, within thumb reach on phones. "More" opens the full menu.
+const TABS = [
+  { path: '/', label: 'Home', icon: LayoutDashboard },
+  { path: '/Journal', label: 'Journal', icon: BookOpenText },
+  { path: '/NSEHub', label: 'NSE', icon: Landmark },
+  { path: '/Community', label: 'Community', icon: Users },
+];
+
+function MobileTabBar({ onMore, moreOpen }) {
+  const loc = useLocation();
+  const onTab = TABS.some((t) => (t.path === '/' ? loc.pathname === '/' : loc.pathname.startsWith(t.path)));
+  return (
+    <nav className="tab-bar lg:hidden" aria-label="Main">
+      <div className="tab-bar-inner">
+        {TABS.map((t) => (
+          <NavLink key={t.path} to={t.path} end={t.path === '/'} className="tab-item">
+            <span className="tab-icon"><t.icon className="h-[22px] w-[22px]" strokeWidth={1.75} /></span>
+            {t.label}
+          </NavLink>
+        ))}
+        <button type="button" onClick={onMore} className={cn('tab-item', (moreOpen || !onTab) && 'is-active')} aria-label="More pages">
+          <span className="tab-icon"><LayoutGrid className="h-[22px] w-[22px]" strokeWidth={1.75} /></span>
+          More
+        </button>
+      </div>
+    </nav>
   );
 }
 
@@ -190,15 +219,15 @@ export default function Layout() {
       </aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/30" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[280px] animate-fadeUp border-r border-slate-800 bg-surface">{sidebar(true)}</aside>
+          <div className="absolute inset-0 animate-fadeUp bg-black/40" onClick={() => setMobileOpen(false)} />
+          <aside className="drawer-panel drawer-in absolute inset-y-0 left-0 w-[min(300px,86vw)] border-r border-slate-800 bg-surface shadow-pop">{sidebar(true)}</aside>
         </div>
       )}
 
-      <div className={cn('flex min-w-0 flex-1 flex-col transition-[padding] duration-300', collapsed ? 'lg:pl-[68px]' : 'lg:pl-[248px]')}>
-        <header className="sticky top-0 z-20 border-b border-slate-800 bg-ink">
-          <div className="flex h-14 items-center gap-3 px-4">
-            <button onClick={() => setMobileOpen(true)} className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-800/60 lg:hidden" aria-label="Open menu"><Menu className="h-4 w-4" /></button>
+      <div className={cn('with-tabbar flex min-w-0 flex-1 flex-col transition-[padding] duration-300 lg:pb-0', collapsed ? 'lg:pl-[68px]' : 'lg:pl-[248px]')}>
+        <header className="app-bar sticky top-0 z-20 border-b border-slate-800 bg-ink">
+          <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4">
+            <button onClick={() => setMobileOpen(true)} className="grid h-10 w-10 place-items-center rounded-full text-slate-300 hover:bg-slate-800/60 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo collapsed /></div>
             <MarketClock />
             <MarketBadge />
@@ -206,9 +235,9 @@ export default function Layout() {
               <button onClick={() => setPaletteOpen(true)} className="hidden w-64 items-center justify-between gap-2 rounded-full border border-slate-800 bg-surface px-4 py-2 text-[13px] text-slate-500 transition-colors hover:border-slate-700 sm:flex">
                 Search <span className="kbd">Ctrl K</span>
               </button>
-              <Link to="/Profile?tab=settings" className="grid h-9 w-9 place-items-center rounded-full text-slate-300 transition-colors hover:bg-slate-800" aria-label="Settings" title="Settings"><Settings className="h-4 w-4" /></Link>
+              <Link to="/Profile?tab=settings" className="hidden h-9 w-9 place-items-center rounded-full sm:grid text-slate-300 transition-colors hover:bg-slate-800" aria-label="Settings" title="Settings"><Settings className="h-4 w-4" /></Link>
               <Notifications />
-              <Link to="/Profile" className="ml-1 flex items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors hover:bg-slate-800">
+              <Link to="/Profile" className="ml-0.5 flex items-center gap-2 rounded-full p-1 transition-colors hover:bg-slate-800 sm:pr-3">
                 <Avatar name={user?.full_name} src={user?.profile_picture} size={30} />
                 <div className="hidden leading-tight sm:block">
                   <p className="text-xs font-medium text-slate-200">{user?.full_name}</p>
@@ -220,13 +249,14 @@ export default function Layout() {
           <NSETickerStrip />
         </header>
 
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6 lg:py-6">
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-4 sm:px-6 sm:py-5 lg:py-6">
           <div key={loc.pathname} className="animate-fadeUp"><Outlet /></div>
         </main>
-        <footer className="border-t border-slate-800 px-6 py-4 text-center text-xs text-slate-500">
-          Traide Markets · Educational tool. Not investment advice. Market data simulated; fundamentals are reference values.
+        <footer className="border-t border-slate-800 px-4 py-4 text-center text-2xs text-slate-500 sm:px-6 sm:text-xs">
+          Traide Markets · Educational tool. Not investment advice. Prices from EODHD, delayed; fundamentals are reference values.
         </footer>
       </div>
+      <MobileTabBar onMore={() => setMobileOpen(true)} moreOpen={mobileOpen} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );

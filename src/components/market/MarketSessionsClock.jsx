@@ -182,7 +182,7 @@ export default function MarketSessionsClock({ className }) {
   const overlap = overlapSummary(states, nowMin);
 
   return (
-    <section className={cn('w-full rounded-xl border border-slate-800 bg-surface p-4 xl:w-[520px]', className)} aria-label="Market sessions">
+    <section className={cn('w-full border-t border-slate-800 pt-4 sm:rounded-xl sm:border sm:bg-surface sm:p-4 xl:w-[520px]', className)} aria-label="Market sessions">
       <header className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium text-slate-100">Market sessions</h2>

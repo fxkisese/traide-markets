@@ -25,7 +25,9 @@ function apply(pref) {
   const dark = resolveTheme(pref) === 'dark';
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121212' : '#f6f7f8');
+  // Browser chrome and the installed app's status bar follow the app's theme, not only the phone's.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#121212' : '#f6f7f8'));
+  window.dispatchEvent(new CustomEvent('traide:themeapplied', { detail: dark ? 'dark' : 'light' }));
 }
 
 export function setThemePreference(pref) {

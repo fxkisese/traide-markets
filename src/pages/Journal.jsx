@@ -66,7 +66,8 @@ export default function Journal() {
   const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
   const [f, setF] = useState({ q: '', status: 'all', asset: 'all', account: 'all', outcome: 'all' });
-  const [view, setView] = useState('table');
+  // Cards on phones: a 9-column table does not fit a small screen.
+  const [view, setView] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'cards' : 'table'));
   const [accountsOpen, setAccountsOpen] = useState(false);
 
   useEffect(() => { if (params.get('new')) { setEditing(null); setFormOpen(true); params.delete('new'); setParams(params, { replace: true }); } }, [params, setParams]);
