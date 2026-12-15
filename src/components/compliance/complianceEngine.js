@@ -1,4 +1,4 @@
-import { groupBy, sum } from '../../lib/utils';
+import { groupBy, sum, localDateISO } from '../../lib/utils';
 
 const isoWeek = (d) => {
   const date = new Date(d);
@@ -33,7 +33,7 @@ export function computeCompliance({ trades = [], nseTrades = [], user = {}, acco
   });
 
   // 2. daily loss
-  const byDay = groupBy(closed, (t) => (t.exit_date || t.entry_date).slice(0, 10));
+  const byDay = groupBy(closed, (t) => localDateISO(t.exit_date || t.entry_date));
   const days = Object.entries(byDay);
   add({
     id: 'daily', label: `Daily loss ≤ $${maxDaily.toLocaleString()}`, weight: 3, category: 'Risk',
@@ -66,7 +66,7 @@ export function computeCompliance({ trades = [], nseTrades = [], user = {}, acco
   });
 
   // 6. overtrading
-  const entriesByDay = Object.entries(groupBy(trades, (t) => t.entry_date?.slice(0, 10)));
+  const entriesByDay = Object.entries(groupBy(trades, (t) => (t.entry_date && localDateISO(t.entry_date))));
   add({
     id: 'overtrade', label: 'Max 3 trades per day', weight: 1.5, category: 'Discipline',
     total: entriesByDay.length,

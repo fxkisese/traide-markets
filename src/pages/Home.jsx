@@ -10,7 +10,7 @@ import { tradeStats } from '../api/aiEngine';
 import { computeCompliance } from '../components/compliance/complianceEngine';
 import { NSE_STOCKS } from '../components/nse/nseData';
 import MarketSessionsClock from '../components/market/MarketSessionsClock';
-import { cn, fmtKES, fmtPct, fmtDate, sum, usd } from '../lib/utils';
+import { cn, fmtKES, fmtPct, fmtDate, sum, usd, localDateISO } from '../lib/utils';
 
 function greetingFor(h) {
   if (h >= 5 && h < 12) return 'Good morning';
@@ -45,7 +45,7 @@ export default function Home() {
   const comp = useMemo(() => computeCompliance({ trades, nseTrades: nse, user, accounts }), [trades, nse, user, accounts]);
   const equity = useMemo(() => {
     let cum = 0;
-    return trades.filter((t) => t.status === 'closed').sort((a, b) => a.exit_date.localeCompare(b.exit_date)).map((t) => ({ date: t.exit_date.slice(0, 10), equity: (cum += t.pnl) }));
+    return trades.filter((t) => t.status === 'closed').sort((a, b) => a.exit_date.localeCompare(b.exit_date)).map((t) => ({ date: localDateISO(t.exit_date), equity: (cum += t.pnl) }));
   }, [trades]);
 
   const openNse = nse.filter((t) => t.status === 'open');

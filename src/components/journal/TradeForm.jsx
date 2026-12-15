@@ -6,14 +6,14 @@ import { AccountForm } from './AccountManager';
 import { GLOBAL_SYMBOLS, GLOBAL_MAP } from '../nse/nseData';
 import { priceStore } from '../market/priceEngine';
 import { useLivePrice } from '../market/useLivePrice';
-import { cn, fmtNum } from '../../lib/utils';
+import { cn, fmtNum, toLocalInput } from '../../lib/utils';
 
 const quoteOf = (symbol) => priceStore.getQuote(symbol)?.price ?? '';
 
 const blank = () => ({
   account_id: '', symbol: 'EURUSD', asset_type: 'forex', direction: 'Long', status: 'open', trade_type: 'Day Trade',
   entry_price: '', exit_price: '', quantity: 1, stop_loss: '', take_profit: '', pnl: '', setup_type: 'Demand Zone Bounce',
-  timeframe: 'H1', session: 'London', reason_for_entry: '', entry_date: new Date().toISOString().slice(0, 16), exit_date: '',
+  timeframe: 'H1', session: 'London', reason_for_entry: '', entry_date: toLocalInput(new Date()), exit_date: '',
   notes: '', mistakes: '', emotions: 'calm', tags: [], chart_image_url: '', trade_quality: 'B', checklist_completed: false,
 });
 
@@ -31,7 +31,7 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
     setAddingAccount(!initial && accounts.length === 0);
     if (initial) {
       setAutoEntry(null);
-      setF({ ...blank(), ...initial, entry_date: initial.entry_date?.slice(0, 16) ?? '', exit_date: initial.exit_date?.slice(0, 16) ?? '' });
+      setF({ ...blank(), ...initial, entry_date: toLocalInput(initial.entry_date), exit_date: toLocalInput(initial.exit_date) });
     } else {
       const b = blank();
       b.account_id = accounts[0]?.id ?? '';

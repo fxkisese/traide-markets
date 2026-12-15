@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../ui';
-import { cn, fmtKES, groupBy, sum } from '../../lib/utils';
+import { cn, fmtKES, groupBy, sum, localDateISO } from '../../lib/utils';
 
 export default function AdvancedPnLCalendar({ trades, currency = '$' }) {
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const byDay = useMemo(() => groupBy(trades.filter((t) => t.status === 'closed' && t.exit_date), (t) => t.exit_date.slice(0, 10)), [trades]);
+  const byDay = useMemo(() => groupBy(trades.filter((t) => t.status === 'closed' && t.exit_date), (t) => localDateISO(t.exit_date)), [trades]);
   const year = cursor.getFullYear(), month = cursor.getMonth();
   const first = new Date(year, month, 1);
   const startPad = (first.getDay() + 6) % 7;
@@ -40,7 +40,7 @@ export default function AdvancedPnLCalendar({ trades, currency = '$' }) {
               const list = byDay[key(d)] || [];
               const v = sum(list, (t) => t.pnl);
               const a = Math.min(1, Math.abs(v) / maxAbs);
-              const isToday = key(d) === new Date().toISOString().slice(0, 10);
+              const isToday = key(d) === localDateISO();
               return (
                 <div key={`${wi}-${i}`} title={list.length ? `${list.length} trades · ${currency}${v.toFixed(0)}` : 'No trades'}
                   className={cn('group relative flex aspect-square flex-col justify-between rounded-lg border p-1.5 transition hover:scale-[1.04] sm:aspect-[1.3]', list.length ? 'border-transparent' : 'border-slate-800/60 bg-slate-950/30', isToday && 'ring-1 ring-blue-400/60')}

@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpenText, Plus, Wallet, Search, Pencil, Trash2, X, ArrowUpRight, ArrowDownRight, LayoutList, LayoutGrid, Image as ImageIcon, CheckCircle2 } from 'lucide-react';
 import { Card, PageHeader, Button, Input, Select, Badge, Empty, Tabs, Stat } from '../components/ui';
@@ -15,11 +16,18 @@ const QTONE = { 'A+': 'emerald', A: 'emerald', B: 'blue', C: 'amber', D: 'rose' 
 
 function TradeDetail({ t, account, onClose, onEdit, onDelete }) {
   const dp = GLOBAL_MAP[t.symbol]?.dp ?? 2;
-  return (
+  useEffect(() => {
+    const h = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
+  // Rendered into <body>: inside the page's animated wrapper, "fixed" would be relative to the page,
+  // and the top bar would cover this panel's header (and its Edit / Delete / Close buttons).
+  return createPortal(
     <div className="fixed inset-0 z-[80] flex justify-end">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
       <aside className="relative h-full w-full max-w-xl animate-fadeUp overflow-y-auto border-l border-slate-800 bg-surface shadow-pop">
-        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-800 bg-surface px-5 py-4">
+        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-800 bg-surface px-5 pb-4" style={{ paddingTop: 'calc(1rem + var(--safe-top, 0px))' }}>
           <span className={cn('grid h-9 w-9 place-items-center rounded-xl border', t.direction === 'Long' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-rose-500/30 bg-rose-500/10 text-rose-400')}>
             {t.direction === 'Long' ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
           </span>
@@ -33,7 +41,7 @@ function TradeDetail({ t, account, onClose, onEdit, onDelete }) {
             <Button size="icon" variant="ghost" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></Button>
           </div>
         </div>
-        <div className="space-y-5 p-5">
+        <div className="space-y-5 p-5" style={{ paddingBottom: 'calc(1.25rem + var(--safe-bottom, 0px))' }}>
           <div className="grid grid-cols-3 gap-2">
             {[['P&L', t.pnl != null ? `${usd(t.pnl, { sign: true, dp: 0 })}` : 'Open', t.pnl > 0 ? 'text-emerald-400' : t.pnl < 0 ? 'text-rose-400' : 'text-cyan-300'],
               ['R:R', t.rr_ratio ? `${t.rr_ratio}R` : '—', 'text-slate-50'], ['Quality', t.trade_quality, 'text-slate-50']].map(([l, v, c]) => (
@@ -52,7 +60,8 @@ function TradeDetail({ t, account, onClose, onEdit, onDelete }) {
           <AIJournalAnalysis trade={t} />
         </div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

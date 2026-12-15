@@ -12,7 +12,7 @@ import { tradeStats } from '../api/aiEngine';
 import { computeCompliance } from '../components/compliance/complianceEngine';
 import { useToast } from '../components/ui/toast';
 import { DEFAULT_FEE_RATE } from '../components/nse/nseData';
-import { cn, fmtKES, groupBy, sum, avg, downloadFile, usd } from '../lib/utils';
+import { cn, fmtKES, groupBy, sum, avg, downloadFile, usd, localDateISO } from '../lib/utils';
 import { useTheme } from '../lib/theme';
 
 const THEME_OPTIONS = [
@@ -179,7 +179,7 @@ export default function Profile() {
     const closed = trades.filter((t) => t.status === 'closed');
     const emoCalm = closed.length ? closed.filter((t) => ['calm', 'focused', 'confident'].includes(t.emotions)).length / closed.length : 0;
     const rrAvg = avg(trades.filter((t) => t.rr_ratio), (t) => t.rr_ratio);
-    const perDay = Object.values(groupBy(trades, (t) => t.entry_date?.slice(0, 10))).map((v) => v.length);
+    const perDay = Object.values(groupBy(trades, (t) => (t.entry_date && localDateISO(t.entry_date)))).map((v) => v.length);
     return [
       { k: 'Discipline', v: comp.score },
       { k: 'Risk control', v: Math.round(comp.rules.find((r) => r.id === 'risk')?.adherence * 100 || 0) },

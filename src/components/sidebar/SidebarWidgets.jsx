@@ -3,7 +3,7 @@ import { Plus, Bot, ListChecks, Search, Command } from 'lucide-react';
 import { useEntityList } from '../../lib/hooks';
 import { useIndices, useLivePrice } from '../market/useLivePrice';
 import { Sparkline } from '../ui';
-import { cn, fmtKES, fmtPct, todayISO, sum, usd } from '../../lib/utils';
+import { cn, fmtKES, fmtPct, todayISO, sum, usd, localDateISO } from '../../lib/utils';
 import { useAuth } from '../../lib/AuthContext';
 import { computeCompliance } from '../compliance/complianceEngine';
 
@@ -23,7 +23,7 @@ export function TraderStatusWidget() {
   const { data: nse = [] } = useEntityList('NSETrade');
   const { data: accounts = [] } = useEntityList('Account');
   const today = todayISO();
-  const todayPnl = sum(trades.filter((t) => t.exit_date?.slice(0, 10) === today), (t) => t.pnl);
+  const todayPnl = sum(trades.filter((t) => (t.exit_date && localDateISO(t.exit_date)) === today), (t) => t.pnl);
   const comp = computeCompliance({ trades, nseTrades: nse, user, accounts });
   return (
     <Link to="/Compliance" className="block rounded-xl border border-slate-800 bg-surface p-3 transition-colors hover:border-slate-700">

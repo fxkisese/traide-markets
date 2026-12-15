@@ -3,7 +3,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { Brain, HeartPulse, Flame, Plus, LifeBuoy, Activity, Grid3x3, Wind, CheckCircle2 } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Button, Badge, Dialog, Field, Select, Textarea, Input, ChartTooltip, Stat, Progress } from '../components/ui';
 import { useEntityList, useEntityMutations } from '../lib/hooks';
-import { cn, fmtKES, fmtDate, groupBy, sum, avg, todayISO, usd } from '../lib/utils';
+import { cn, fmtKES, fmtDate, groupBy, sum, avg, todayISO, usd, localDateISO } from '../lib/utils';
 
 const EMO_COLOR = { calm: '#10b981', focused: '#3b82f6', confident: '#06b6d4', excited: '#f59e0b', anxious: '#f97316', fomo: '#f43f5e', revenge: '#e11d48', tired: '#64748b', bored: '#737373' };
 
@@ -81,7 +81,7 @@ export default function Psychology() {
       streak = tr.pnl < 0 ? streak + 1 : 0;
       const impulse = (tr.pnl < 0 ? 18 : 0) + (streak >= 2 ? streak * 7 : 0) + (['fomo', 'revenge', 'anxious'].includes(tr.emotions) ? 12 : 0);
       t = Math.max(0, Math.min(100, t * 0.62 + impulse));
-      return { i: i + 1, date: tr.exit_date.slice(0, 10), tilt: Math.round(t), pnl: tr.pnl };
+      return { i: i + 1, date: localDateISO(tr.exit_date), tilt: Math.round(t), pnl: tr.pnl };
     });
   }, [closed]);
   const currentTilt = tilt.at(-1)?.tilt ?? 0;

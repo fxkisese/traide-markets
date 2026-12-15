@@ -7,7 +7,7 @@ import { useAuth } from '../lib/AuthContext';
 import { computeCompliance } from '../components/compliance/complianceEngine';
 import { base44 } from '../api/base44Client';
 import { useToast } from '../components/ui/toast';
-import { cn, fmtKES, todayISO, sum, usd } from '../lib/utils';
+import { cn, fmtKES, todayISO, sum, usd, localDateISO } from '../lib/utils';
 
 const ST = {
   pass: { icon: CheckCircle2, cls: 'text-emerald-400', tone: 'emerald', label: 'Pass' },
@@ -27,7 +27,7 @@ export default function Compliance() {
   useEffect(() => { if (user) setRules({ max_risk_per_trade: user.max_risk_per_trade, max_daily_loss: user.max_daily_loss, max_weekly_loss: user.max_weekly_loss, target_rr: user.target_rr }); }, [user]);
   const save = useMutation({ mutationFn: (d) => base44.auth.updateMe(d), onSuccess: () => toast({ title: 'Rules updated', description: 'Compliance recalculated against your new limits.', tone: 'emerald' }) });
 
-  const todayLoss = Math.min(0, sum(trades.filter((t) => t.exit_date?.slice(0, 10) === todayISO()), (t) => t.pnl));
+  const todayLoss = Math.min(0, sum(trades.filter((t) => (t.exit_date && localDateISO(t.exit_date)) === todayISO()), (t) => t.pnl));
   const budgetUsed = Math.abs(todayLoss) / (user?.max_daily_loss || 1) * 100;
   const cats = ['Risk', 'Process', 'Discipline'];
   const viol = comp.violations.filter((v) => filter === 'all' || v.severity === filter);

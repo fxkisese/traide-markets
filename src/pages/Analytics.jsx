@@ -7,7 +7,7 @@ import { useEntityList, useAI } from '../lib/hooks';
 import AdvancedPnLCalendar from '../components/analytics/AdvancedPnLCalendar';
 import { tradeStats } from '../api/aiEngine';
 import { maxDrawdown } from '../lib/indicators';
-import { cn, fmtKES, fmtDate, groupBy, sum, usd } from '../lib/utils';
+import { cn, fmtKES, fmtDate, groupBy, sum, usd, localDateISO } from '../lib/utils';
 
 const money = (v) => `${usd(v, { dp: 0, sign: true })}`;
 const ITONE = { edge: ['emerald', Trophy], leak: ['rose', AlertTriangle], timing: ['blue', Clock], psych: ['purple', Activity], risk: ['amber', Gauge] };
@@ -43,10 +43,10 @@ export default function Analytics() {
 
   const series = useMemo(() => {
     let cum = 0, peak = 0;
-    return closed.map((t, i) => { cum += t.pnl; peak = Math.max(peak, cum); return { i: i + 1, date: t.exit_date.slice(0, 10), equity: cum, dd: cum - peak, pnl: t.pnl }; });
+    return closed.map((t, i) => { cum += t.pnl; peak = Math.max(peak, cum); return { i: i + 1, date: localDateISO(t.exit_date), equity: cum, dd: cum - peak, pnl: t.pnl }; });
   }, [closed]);
   const mdd = maxDrawdown(series.map((s) => 100000 + s.equity));
-  const daily = useMemo(() => Object.entries(groupBy(closed, (t) => t.exit_date.slice(0, 10))).map(([d, v]) => ({ d, net: sum(v, (t) => t.pnl) })).slice(-40), [closed]);
+  const daily = useMemo(() => Object.entries(groupBy(closed, (t) => localDateISO(t.exit_date))).map(([d, v]) => ({ d, net: sum(v, (t) => t.pnl) })).slice(-40), [closed]);
 
   const breakdown = (key) => Object.entries(groupBy(closed, (t) => t[key] || 'Unknown'))
     .map(([k, v]) => ({ k, net: sum(v, (t) => t.pnl), n: v.length, wr: (v.filter((t) => t.pnl > 0).length / v.length) * 100, avgR: sum(v, (t) => (t.pnl > 0 ? t.rr_ratio : -1)) / v.length }))

@@ -44,8 +44,15 @@ export const timeAgo = (d) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-export const todayISO = () => new Date().toISOString().slice(0, 10);
-export const daysAgoISO = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+// Dates and times in the user's own time zone. toISOString() is UTC, which in Nairobi (UTC+3)
+// puts anything between midnight and 3 a.m. on the previous day.
+const pad2 = (n) => String(n).padStart(2, '0');
+/** YYYY-MM-DD for the local calendar day. */
+export const localDateISO = (d = new Date()) => { if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d; const x = new Date(d); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; };
+/** Value for <input type="datetime-local">: YYYY-MM-DDTHH:mm in local time. '' for empty or invalid input. */
+export const toLocalInput = (d) => { if (!d) return ''; const x = new Date(d); return Number.isNaN(x.getTime()) ? '' : `${localDateISO(x)}T${pad2(x.getHours())}:${pad2(x.getMinutes())}`; };
+export const todayISO = () => localDateISO();
+export const daysAgoISO = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localDateISO(d); };
 
 /** Deterministic PRNG so generated history is stable across reloads. */
 export function mulberry32(seed) {
