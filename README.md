@@ -151,7 +151,7 @@ It opens full screen with its own icon. The service worker only caches the app's
 - Every deploy updates the apps straight away, with no store re-submission.
 - The phone needs internet access to use the app.
 
-The app ID is `com.traidemarkets.app` on both stores. It can't change after the first upload. If the site moves to your own domain, change `server.url` and run `npm run app:sync`.
+The app ID is `com.traidemarkets.app` on both stores. It can't change after the first upload. The apps load the live site, https://www.traidemarkets.trade (`server.url` in `capacitor.config.json`). If the domain changes, update it there and run `npm run app:sync`.
 
 | Command | What it does |
 | --- | --- |
