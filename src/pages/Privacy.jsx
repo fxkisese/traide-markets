@@ -6,7 +6,7 @@
 // TODO before store submission: who runs the app, and where people write with privacy questions.
 const OPERATOR = 'TRAIDE Markets';
 const CONTACT_EMAIL = ''; // e.g. privacy@yourdomain.com
-const UPDATED = '15 December 2026';
+const UPDATED = '16 December 2026';
 
 const H = ({ children }) => <h2 className="mt-8 text-lg font-semibold text-slate-100">{children}</h2>;
 const P = ({ children }) => <p className="mt-3">{children}</p>;
@@ -25,7 +25,7 @@ export default function Privacy() {
         <p className="mt-2 text-sm text-slate-500">Last updated {UPDATED}</p>
 
         <P>
-          {OPERATOR} is a trading journal and market-research app for the Nairobi Securities Exchange. This page explains what
+          {OPERATOR} is a trading journal and market-research app covering global markets (indices, stocks, forex, commodities and crypto) and the Nairobi Securities Exchange. This page explains what
           we store about you, why, who else handles it, and how to delete it. We do not sell your data, show ads, or use
           analytics or tracking tools.
         </P>
@@ -33,8 +33,9 @@ export default function Privacy() {
         <H>What we store</H>
         <L>
           <li><b>Your account:</b> email address, a scrambled (hashed) form of your password that cannot be turned back into the password, and the name, username, bio and profile picture you choose to add.</li>
+          <li><b>If you sign in with Google:</b> Google tells us your Google account ID, email address, name and profile picture. We store the ID to recognise you next time, and use the email, name and picture to set up your account. We never see your Google password, and the app has no access to your Gmail, Drive, contacts or anything else in your Google account.</li>
           <li><b>Your settings:</b> trading preferences such as risk limits, theme and layout choices.</li>
-          <li><b>What you put into the app:</b> trades, trading accounts and balances, journal notes, emotion check-ins, checklists, watchlists, alerts, learning progress, strategy and practice-bot settings, and files you upload (such as a profile picture or a chart screenshot).</li>
+          <li><b>What you put into the app:</b> trades, trading accounts and balances, journal notes, emotion check-ins, checklists, watchlists (the instruments you follow), alerts, learning progress, strategy and practice-bot settings, and files you upload (such as a profile picture or a chart screenshot).</li>
           <li><b>What you share in Community:</b> posts, comments, likes, bookmarks, follows and reports.</li>
           <li><b>Sign-in security:</b> a session cookie that keeps you signed in for up to 30 days, and a count of recent failed sign-in attempts so we can pause sign-in after repeated wrong passwords.</li>
         </L>
@@ -46,8 +47,11 @@ export default function Privacy() {
         <H>How we use it</H>
         <P>
           Only to run the app for you: to sign you in, save and show your journal, calculate your statistics and insights, and
-          show your Community posts to other members. The insights and coaching text are produced by rules inside the app; your
-          entries are not sent to an outside AI service.
+          show your Community posts to other members. Most insights and coaching text are produced by rules inside the app.
+          The daily briefing on the home screen may be written by an AI model (see Anthropic below), from a short summary: the
+          symbols on your watchlist and the ones you trade most, totals such as win rate, net profit and your best and worst trade for the last 30 days, and
+          current market prices. Your name, email, notes and emotion check-ins are not included, and the AI provider does not use
+          this data to train its models.
         </P>
 
         <H>Who can see it</H>
@@ -62,6 +66,8 @@ export default function Privacy() {
           <li><b>Vercel</b> hosts the app and its server. Like any web server it briefly logs technical details of requests, such as IP address and time.</li>
           <li><b>Neon</b> runs the database where your account and entries are stored, in the European Union (Frankfurt, Germany).</li>
           <li><b>Pyth</b> and <b>EODHD</b> provide market prices. Our server asks them for prices by ticker symbol only; nothing about you is sent.</li>
+          <li><b>Google</b> confirms who you are when you choose Sign in with Google.</li>
+          <li><b>Anthropic</b> (Claude) writes the daily market briefing from the summary described above, when that feature is turned on.</li>
         </L>
         <P>
           These providers may process data outside Kenya. They handle it only to provide their service to us.
