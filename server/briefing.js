@@ -105,7 +105,9 @@ export function createBriefing({ db, market, ai = {} }) {
       return text ? { text, model: res.model } : null;
     } catch (e) {
       lastModelError = e instanceof Anthropic.APIError ? `${e.status ?? ''} ${e.message}`.trim() : e.message;
-      if (e instanceof Anthropic.APIError && [401, 403, 404].includes(e.status)) modelOffUntil = Date.now() + 3600_000;
+      // Access and billing errors (bad key, no plan access, no credit) won't clear on a retry: back off.
+      const billing = e instanceof Anthropic.APIError && e.status === 400 && /credit balance|billing/i.test(e.message || '');
+      if (e instanceof Anthropic.APIError && ([401, 402, 403, 404].includes(e.status) || billing)) modelOffUntil = Date.now() + 3600_000;
       console.warn('[briefing] model unavailable, using the template:', lastModelError.slice(0, 160));
       return null;
     }
