@@ -6,7 +6,7 @@ React 18 + Vite + Tailwind in the browser, a small Node API in `server/`, and Po
 
 ## Setup
 
-Needs Node 20.12 or newer and a Postgres database (a free Neon project works).
+Needs Node 20.12 or newer and a Postgres database (a free Neon project works). The phone-app commands (`npm run app:*`, `npx cap`) need Node 24 or newer.
 
 1. **Install**
    ```bash
