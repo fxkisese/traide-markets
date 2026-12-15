@@ -253,7 +253,7 @@ export default function Layout() {
           <div key={loc.pathname} className="animate-fadeUp"><Outlet /></div>
         </main>
         <footer className="border-t border-slate-800 px-4 py-4 text-center text-2xs text-slate-500 sm:px-6 sm:text-xs">
-          Traide Markets · Educational tool. Not investment advice. Prices from EODHD, delayed; fundamentals are reference values.
+          Traide Markets · Educational tool. Not investment advice. Prices from Pyth (real-time FX, gold, crypto) and EODHD (NSE, delayed); fundamentals are reference values.
         </footer>
       </div>
       <MobileTabBar onMore={() => setMobileOpen(true)} moreOpen={mobileOpen} />

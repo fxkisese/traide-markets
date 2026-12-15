@@ -16,6 +16,7 @@ import { createMarket } from './market.js';
 const scrypt = promisify(scryptCb);
 const COOKIE = 'traide_session';
 const SESSION_DAYS = 30;
+const SHORT_SESSION_HOURS = 24; // "Remember me" unticked: browser-session cookie, server session ends within a day
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 const MAX_LIMIT = 1000;
@@ -57,12 +58,13 @@ function parseCookies(header = '') {
 }
 
 export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions }) {
-  const market = marketOptions?.apiKey ? createMarket({ db, ...marketOptions }) : null;
+  const market = marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null;
   const admins = new Set(adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
   const columnCache = new Map();
 
+  // maxAge null = no Max-Age: the browser drops the cookie when it closes.
   const cookie = (value, maxAge) =>
-    `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
+    `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax${maxAge == null ? '' : `; Max-Age=${maxAge}`}${secureCookies ? '; Secure' : ''}`;
 
   async function columns(table) {
     if (!columnCache.has(table)) {
@@ -81,11 +83,12 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     bio: u.bio, profile_picture: u.profile_picture, created_date: u.created_date,
   });
 
-  async function startSession(user) {
+  async function startSession(user, remember = true) {
     const token = randomBytes(32).toString('base64url');
-    await db(`insert into app_session (token_hash, user_id, expires_at) values ($1, $2, now() + interval '${SESSION_DAYS} days')`, [sha256(token), user.id]);
+    const lifetime = remember ? `${SESSION_DAYS} days` : `${SHORT_SESSION_HOURS} hours`;
+    await db(`insert into app_session (token_hash, user_id, expires_at) values ($1, $2, now() + interval '${lifetime}')`, [sha256(token), user.id]);
     db(`delete from app_session where expires_at < now()`, []).catch(() => {});
-    return cookie(token, SESSION_DAYS * 86400);
+    return cookie(token, remember ? SESSION_DAYS * 86400 : null);
   }
 
   async function currentUser(headers) {
@@ -127,7 +130,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     // Promote listed admins; keep everyone else's role as stored.
     const role = admins.has(email) ? 'admin' : user.role;
     const [fresh] = await db(`update app_user set failed_logins = 0, locked_until = null, role = $2 where id = $1 returning *`, [user.id, role]);
-    return { status: 200, headers: { 'Set-Cookie': await startSession(fresh) }, body: publicUser(fresh) };
+    return { status: 200, headers: { 'Set-Cookie': await startSession(fresh, body?.remember !== false) }, body: publicUser(fresh) };
   }
 
   async function logout(headers) {
@@ -424,7 +427,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         // Real prices (server/market.js). Signed-in users only, so nobody else spends the API key's quota.
         const user = await currentUser(headers);
         if (!user) fail(401, 'Not signed in.');
-        if (!market) fail(503, 'Market data is not set up. Add EODHD_API_KEY to the server environment.');
+        if (!market) fail(503, 'Market data is not set up. Add PYTH_API_KEY and/or EODHD_API_KEY to the server environment.');
         return { status: 200, body: seg[1] === 'quotes' ? await market.quotes() : await market.history() };
       }
       if (seg[0] === 'health') return { status: 200, body: { ok: true } };

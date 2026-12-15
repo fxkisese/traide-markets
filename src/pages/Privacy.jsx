@@ -61,7 +61,7 @@ export default function Privacy() {
         <L>
           <li><b>Vercel</b> hosts the app and its server. Like any web server it briefly logs technical details of requests, such as IP address and time.</li>
           <li><b>Neon</b> runs the database where your account and entries are stored, in the European Union (Frankfurt, Germany).</li>
-          <li><b>EODHD</b> provides delayed market prices. Our server asks it for prices by ticker symbol only; nothing about you is sent.</li>
+          <li><b>Pyth</b> and <b>EODHD</b> provide market prices. Our server asks them for prices by ticker symbol only; nothing about you is sent.</li>
         </L>
         <P>
           These providers may process data outside Kenya. They handle it only to provide their service to us.

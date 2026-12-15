@@ -1,5 +1,10 @@
+import { createPyth } from './pyth.js';
+
 /**
- * Real market prices from EODHD (eodhd.com), served to the app at GET /api/market/quotes.
+ * Real market prices, served to the app at GET /api/market/quotes.
+ *   Pyth (server/pyth.js): real-time prices for the symbols it covers and the key is entitled to.
+ *   EODHD (eodhd.com): Nairobi stocks, USD/KES, VIX, anything Pyth cannot serve, and the daily
+ *   candles for every symbol (sparklines, charts, indicators, previous close).
  *
  * The API key never leaves the server. Prices are cached in memory and saved in the database
  * (table market_cache), so restarts and many open pages do not spend extra API calls.
@@ -40,7 +45,14 @@ const CACHE_KEY = 'eodhd:v1';
 const num = (v) => (v === null || v === undefined || v === '' || v === 'NA' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 const now = () => Date.now();
 
-export function createMarket({ db, apiKey, fetchImpl = fetch, liveSeconds, historySeconds }) {
+export function createMarket({ db, apiKey, pythKey, fetchImpl = fetch, liveSeconds, historySeconds }) {
+  const pyth = pythKey ? createPyth({
+    apiKey: pythKey, fetchImpl,
+    remember: { // feeds this key is not entitled to, kept in the same cache table
+      load: async () => { await ensureTable(); const d = (await db(`select data from market_cache where key = $1`, ['pyth:refused']))[0]?.data; return d?.at > Date.now() - 86_400_000 ? d.ids : null; }, // re-checked daily, in case the plan changes
+      save: async (ids) => { await ensureTable(); await db(`insert into market_cache (key, data, updated_at) values ($1, $2, now()) on conflict (key) do update set data = excluded.data, updated_at = now()`, ['pyth:refused', JSON.stringify({ ids, at: Date.now() })]); },
+    },
+  }) : null;
   let state = null; // { plan, live: {ticker: quote}, liveAt, history: {ticker: candles}, historyAt, error }
   let inflight = null;
   let tableReady = null;
@@ -95,8 +107,10 @@ export function createMarket({ db, apiKey, fetchImpl = fetch, liveSeconds, histo
     };
   };
 
-  async function fetchLive(plan) {
-    const tickers = Object.keys(MARKET_SYMBOLS).filter((t) => plan !== 'free' || FREE_PLAN_LIVE.has(t));
+  async function fetchLive(plan, skip = new Set()) {
+    // Symbols Pyth is serving live are skipped: no EODHD call is spent on them.
+    const tickers = Object.keys(MARKET_SYMBOLS).filter((t) => (plan !== 'free' || FREE_PLAN_LIVE.has(t)) && !skip.has(t));
+    if (!tickers.length) return {};
     const out = {};
     for (let i = 0; i < tickers.length; i += CHUNK) {
       const part = tickers.slice(i, i + CHUNK);
@@ -142,6 +156,7 @@ export function createMarket({ db, apiKey, fetchImpl = fetch, liveSeconds, histo
 
   async function refresh() {
     if (!state) state = (await load()) || { plan: null, live: {}, liveAt: 0, history: {}, historyAt: 0 };
+    if (!apiKey) return; // Pyth only: no daily candles or Nairobi prices
     if (!state.plan || state.plan === 'unknown') state.plan = await detectPlan();
     const { live: liveTtl, history: historyTtl } = ttl(state.plan);
     const t = now();
@@ -153,7 +168,7 @@ export function createMarket({ db, apiKey, fetchImpl = fetch, liveSeconds, histo
         if (Object.keys(h).length) { state.history = { ...state.history, ...h }; state.historyAt = t; changed = true; }
       }
       if (t - (state.liveAt || 0) > liveTtl) {
-        state.live = await fetchLive(state.plan);
+        state.live = await fetchLive(state.plan, pyth ? await pyth.covers() : undefined);
         state.liveAt = t;
         changed = true;
       }
@@ -167,9 +182,22 @@ export function createMarket({ db, apiKey, fetchImpl = fetch, liveSeconds, histo
     if (changed) await save();
   }
 
-  function quote(ticker) {
+  function quote(ticker, rt) {
     const candles = state.history?.[ticker] || [];
     const spark = candles.slice(-SPARK_DAYS).map((c) => c.close);
+    if (rt) {
+      // Real-time Pyth price. The previous close is the last full day's close from EODHD.
+      const day = rt.asOf.slice(0, 10);
+      const done = candles.filter((c) => c.date < day);
+      const prevClose = done.at(-1)?.close ?? state.live?.[ticker]?.prevClose ?? null;
+      const change = prevClose != null ? rt.price - prevClose : null;
+      return {
+        price: rt.price, prevClose, open: null, high: null, low: null, volume: null,
+        change, changePct: prevClose ? (change / prevClose) * 100 : null, asOf: rt.asOf,
+        bid: rt.bid, ask: rt.ask, publishers: rt.publishers,
+        spark: [...done.slice(-(SPARK_DAYS - 1)).map((c) => c.close), rt.price], live: true, realtime: true, source: 'Pyth',
+      };
+    }
     const live = state.live?.[ticker];
     if (live) {
       const prevClose = live.prevClose ?? candles.at(-2)?.close ?? null;
@@ -198,23 +226,25 @@ export function createMarket({ db, apiKey, fetchImpl = fetch, liveSeconds, histo
   /** Daily candles per symbol, for charts and indicators. Larger, so the app asks for it rarely. */
   async function history() {
     await fresh();
-    return { source: 'EODHD', updatedAt: state.historyAt ? new Date(state.historyAt).toISOString() : null, history: state.history || {} };
+    return { source: apiKey ? 'EODHD' : null, updatedAt: state.historyAt ? new Date(state.historyAt).toISOString() : null, history: state.history || {} };
   }
 
   async function quotes() {
-    await fresh();
+    const [, rt] = await Promise.all([fresh(), pyth ? pyth.latest() : {}]);
     const out = {};
     for (const t of Object.keys(MARKET_SYMBOLS)) {
-      const q = quote(t);
+      const q = quote(t, rt[t]);
       if (q) out[t] = q;
     }
     const { live } = ttl(state.plan);
+    const usingPyth = Object.keys(rt).length > 0;
     return {
-      source: 'EODHD',
+      source: [usingPyth && 'Pyth', apiKey && 'EODHD'].filter(Boolean).join(' + ') || null,
       plan: state.plan,
-      updatedAt: new Date(Math.max(state.liveAt || 0, state.historyAt || 0) || now()).toISOString(),
-      refreshSeconds: Math.max(60, Math.round(live / 1000)),
-      error: state.error || null,
+      updatedAt: new Date(usingPyth ? now() : Math.max(state.liveAt || 0, state.historyAt || 0) || now()).toISOString(),
+      // Real-time prices are worth asking for often; EODHD-only data changes at most once a minute.
+      refreshSeconds: usingPyth ? 10 : Math.max(60, Math.round(live / 1000)),
+      error: state.error || (pyth?.error() ? `Live prices: ${pyth.error()}` : null),
       quotes: out,
     };
   }

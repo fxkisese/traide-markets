@@ -30,7 +30,8 @@ Needs Node 20.12 or newer and a Postgres database (a free Neon project works). T
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Postgres connection string. Keep it secret. |
 | `ADMIN_EMAILS` | recommended | Comma-separated emails that get the admin role on sign-up or sign-in. |
-| `EODHD_API_KEY` | for prices | eodhd.com API token for real market prices. Without it, prices are unavailable. |
+| `EODHD_API_KEY` | for prices | eodhd.com API token: Nairobi stocks, USD/KES, VIX and the daily candles behind every chart. |
+| `PYTH_API_KEY` | optional | Pyth Pro key: real-time prices for the symbols the key is entitled to (now EUR/USD, USD/JPY, gold, BTC, ETH). Feeds it refuses fall back to EODHD. See `server/pyth.js`. |
 | `MARKET_LIVE_SECONDS`, `MARKET_HISTORY_SECONDS` | no | How often the server fetches prices (defaults suit the free plan). |
 | `PORT`, `HOST` | no | Where `npm start` listens (default `8787`, `0.0.0.0`). |
 | `USE_HTTPS` | no | Default `true` in production: Secure cookies and HSTS. Set `false` only while testing over plain http. |
@@ -97,7 +98,7 @@ It runs the migrations on that branch, then checks sign-up, log-in, log-out, cre
 ```bash
 git clone https://github.com/fxkisese/traide-markets.git && cd traide-markets
 npm ci
-cp .env.example .env    # fill in the production DATABASE_URL, ADMIN_EMAILS, EODHD_API_KEY
+cp .env.example .env    # fill in the production DATABASE_URL, ADMIN_EMAILS, EODHD_API_KEY, PYTH_API_KEY
 npm run migrate
 npm run build
 npm start               # listens on :8787
@@ -194,7 +195,8 @@ server/
   tables.js    the 31 entities -> tables and access groups
   db.js        Postgres pool (node-postgres)
   migrate.js   migration runner          seed.js   demo data command
-  market.js    real prices from EODHD, cached in the database
+  market.js    real prices: Pyth real-time where available, EODHD for the rest and for daily candles
+  pyth.js      Pyth Pro client (feed IDs, entitlement fallback)
 db/migrations/ SQL migrations
 src/api/
   base44Client.js  what the pages import: picks the server client, or the local one in demo mode
@@ -218,6 +220,6 @@ src/api/
 
 ## Important notes
 
-- Market prices come from EODHD and may be delayed. Fundamentals (P/E, yield, ROE…) are illustrative reference values, so verify them against company filings.
+- Market prices come from Pyth (real-time, where the key has access) and EODHD (delayed; Nairobi prices are end-of-day on the free plan). Fundamentals (P/E, yield, ROE…) are illustrative reference values, so verify them against company filings.
 - Fee estimates use an all-in default of 1.85% per side. Set your broker's actual rate in Profile.
 - Signals, scores and coaching are educational and are **not investment advice**.

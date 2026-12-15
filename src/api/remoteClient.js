@@ -65,7 +65,7 @@ export const base44 = {
       try { return await request('GET', 'auth/me'); } catch (e) { if (e.status === 401) return null; throw e; }
     },
     async updateMe(patch) { const u = await request('PATCH', 'auth/me', { body: patch }); emit('User'); return u; },
-    async login(email, password) { const u = await request('POST', 'auth/login', { body: { email, password } }); emit('User'); return u; },
+    async login(email, password, { remember = true } = {}) { const u = await request('POST', 'auth/login', { body: { email, password, remember } }); emit('User'); return u; },
     async signup(email, password, full_name) { const u = await request('POST', 'auth/signup', { body: { email, password, full_name } }); emit('User'); return u; },
     /** Permanently deletes the account and all its data. Needs the password; signs out on success. */
     async deleteAccount(password) {

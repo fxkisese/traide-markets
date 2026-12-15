@@ -1,7 +1,7 @@
 /**
  * Shared price store; components subscribe through useLivePrice / useLivePrices.
  *
- * Normal mode: real prices from the API server (GET /api/market/quotes, sourced from EODHD).
+ * Normal mode: real prices from the API server (GET /api/market/quotes: Pyth real-time where it has the symbol, EODHD otherwise).
  *   Each quote carries `real: true`, `live` (true = delayed live price, false = a daily close)
  *   and `asOf`. Nothing is made up: symbols the server has no data for keep `real: false`,
  *   and the UI should not present those as market prices.
@@ -12,7 +12,8 @@ import { mulberry32, hashStr } from '../../lib/utils';
 
 const SIMULATED = import.meta.env?.VITE_DATA_MODE === 'local';
 const TICK_MS = 2000;
-const POLL_MS = 60_000; // asks our own server; it only calls EODHD when its cache is due
+const POLL_MS = 60_000; // default; the server suggests its own interval (10 s while Pyth is live)
+let pollMs = POLL_MS;
 const SPARK = 48;
 
 const gauss = (rnd = Math.random) => {
@@ -199,6 +200,7 @@ function applyQuotes(data) {
     };
   }
   quotes = next;
+  pollMs = Math.min(300_000, Math.max(10_000, (Number(data.refreshSeconds) || 60) * 1000));
   setStatus({ mode: 'real', source: data.source, updatedAt: data.updatedAt, error: data.error || null });
 }
 
@@ -252,7 +254,7 @@ const schedule = () => {
       if (Date.now() - historyLoadedAt > 6 * 3600_000) await loadHistory(); // new daily closes
     }
     schedule();
-  }, POLL_MS);
+  }, pollMs);
 };
 
 /**

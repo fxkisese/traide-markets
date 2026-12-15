@@ -7,6 +7,22 @@ export const isIOS = () => cls().contains('platform-ios');
 export const isAndroid = () => cls().contains('platform-android');
 export const isNative = () => cls().contains('is-native');
 
+let forceDark = false;
+let syncBars = () => {};
+
+/**
+ * The sign-in screen is always dark, whatever the theme: while it shows, the browser / status bar
+ * is black with light text. Call with false to go back to following the theme.
+ */
+export function setDarkChrome(on) {
+  forceDark = on;
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
+    if (on) { m.dataset.themeContent ??= m.content; m.content = '#000000'; }
+    else if (m.dataset.themeContent) { m.content = m.dataset.themeContent; delete m.dataset.themeContent; }
+  }
+  syncBars();
+}
+
 /** Store apps: status bar follows the theme. Web: register the service worker (installable app). */
 export async function initPlatform() {
   if (isNative()) {
@@ -15,9 +31,10 @@ export async function initPlatform() {
       // env(safe-area-inset-*). Only the colour of the bar's text and icons needs to follow the theme.
       const { SystemBars, SystemBarsStyle } = await import('@capacitor/core');
       const sync = () => {
-        const dark = cls().contains('dark');
+        const dark = forceDark || cls().contains('dark');
         SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
       };
+      syncBars = sync;
       sync();
       window.addEventListener('traide:themeapplied', sync);
       const { SplashScreen } = await import('@capacitor/splash-screen');
