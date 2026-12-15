@@ -158,6 +158,30 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     }
   }
 
+  /**
+   * Deletes the account and everything it created (every table cascades on created_by), plus the rows
+   * other people hold that point at this user: follows of them, notifications to them, mutes of them.
+   * Needs the current password, so a borrowed signed-in phone cannot do it.
+   */
+  async function deleteAccount(user, body) {
+    const password = String(body?.password || '').slice(0, 200);
+    if (body?.confirm !== 'DELETE') fail(400, 'Type DELETE to confirm.');
+    if (user.locked_until && new Date(user.locked_until) > new Date()) fail(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
+    if (!password || !(await checkPassword(password, user.password_hash))) {
+      // Same counter as sign-in, so a stolen session cannot guess the password here.
+      await db(
+        `update app_user set failed_logins = failed_logins + 1,
+           locked_until = case when failed_logins + 1 >= ${MAX_FAILED} then now() + interval '${LOCK_MINUTES} minutes' else null end
+         where id = $1`, [user.id]);
+      fail(403, 'That password is not right.');
+    }
+    await db(`delete from follow where following_email = $1 or follower_email = $1`, [user.email]);
+    await db(`delete from social_notification where user_email = $1 or actor_email = $1`, [user.email]);
+    await db(`delete from muted_user where muted_email = $1`, [user.email]);
+    await db(`delete from app_user where id = $1`, [user.id]);
+    return { status: 200, headers: { 'Set-Cookie': cookie('', 0) }, body: { deleted: true } };
+  }
+
   // ---- entities -----------------------------------------------------------
   function entity(name) {
     const def = Object.hasOwn(TABLES, name) ? TABLES[name] : null;
@@ -351,6 +375,11 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         if (seg[1] === 'signup' && method === 'POST') return await signup(body);
         if (seg[1] === 'login' && method === 'POST') return await login(body);
         if (seg[1] === 'logout' && method === 'POST') return await logout(headers);
+        if (seg[1] === 'delete' && method === 'POST') {
+          const user = await currentUser(headers);
+          if (!user) fail(401, 'Not signed in.');
+          return await deleteAccount(user, body);
+        }
         if (seg[1] === 'me') {
           const user = await currentUser(headers);
           if (!user) fail(401, 'Not signed in.');

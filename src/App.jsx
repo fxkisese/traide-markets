@@ -21,6 +21,8 @@ const ROUTES = [
   ['/Discovery', 'Discovery'], ['/Profile', 'Profile'], ['/Moderation', 'Moderation', true], ['/StrategyEngine', 'StrategyEngine', true],
   ['/Migration', 'Migration'], ['/ShareCode', 'ShareCode'],
 ].map(([path, name, admin]) => ({ path, Component: page(name), admin }));
+// Public pages: open without signing in (store listings link to the privacy policy).
+const PUBLIC = { '/privacy': page('Privacy') };
 
 function PageFallback() {
   return (
@@ -77,6 +79,8 @@ function MarketGate({ children }) {
 }
 
 export default function App() {
+  const Public = PUBLIC[window.location.pathname.replace(/\/+$/, '').toLowerCase()];
+  if (Public) return <Suspense fallback={null}><Public /></Suspense>;
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>

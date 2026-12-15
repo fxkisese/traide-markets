@@ -146,15 +146,41 @@ It opens full screen with its own icon. The service worker only caches the app's
 - Every deploy updates the apps straight away, with no store re-submission.
 - The phone needs internet access to use the app.
 
-Before you publish:
-- **Change `appId`** (`com.traidemarkets.app`) to a reverse domain you own, then run `npm run app:sync`. Stores don't allow changing it after the first upload.
-- **Change `server.url`** if the site moves to your own domain.
+The app ID is `com.traidemarkets.app` on both stores. It can't change after the first upload. If the site moves to your own domain, change `server.url` and run `npm run app:sync`.
 
 | Command | What it does |
 | --- | --- |
-| `npm run app:android` | Syncs and opens the Android project in Android Studio. Build there, or use Build → Generate Signed App Bundle for Google Play. |
-| `npm run app:ios` | Syncs and opens the iOS project in Xcode. **Needs a Mac:** run it there after `npm ci`. Windows can't finish the iOS sync. |
+| `npm run app:android` | Syncs and opens the Android project in Android Studio. |
+| `npm run app:ios` | Syncs and opens the iOS project in Xcode. **Needs a Mac.** Windows can't finish the iOS sync. |
 | `npm run app:assets` | Regenerates every app icon and launch-screen size from the images in `assets/`. |
+
+#### Android release build (no Android Studio needed)
+
+Release builds are signed with the upload key named in `android/keystore.properties`. That file is gitignored, and so is every `.jks` file. Build from `android/` with `JAVA_HOME` pointing to JDK 21 and `android/local.properties` pointing to the Android SDK:
+
+```bash
+npm run build && npx cap sync android
+cd android && ./gradlew bundleRelease assembleRelease
+```
+
+- `android/app/build/outputs/bundle/release/app-release.aab` is the file to upload to Google Play.
+- `android/app/build/outputs/apk/release/app-release.apk` is for installing directly on a phone to test.
+
+For every new upload, raise `versionCode` in `android/app/build.gradle` by 1.
+
+Turn on **Play App Signing** when you create the app in Play Console: Google then holds the real signing key, and a lost upload key can be reset. Without the upload key you can't publish updates, so keep a copy of it and its password somewhere safe.
+
+#### iOS build (GitHub Actions)
+
+`.github/workflows/ios.yml` builds the iOS app on a GitHub-hosted Mac whenever `ios/`, `capacitor.config.json` or the lockfile changes. That run is an unsigned check that the project compiles.
+
+To ship, run the workflow by hand (Actions → iOS build → Run workflow) with **Upload to TestFlight** ticked. It signs the app and uploads it to App Store Connect. It needs four repository secrets, listed at the top of the workflow: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8`, all from an App Store Connect API key with the Admin role. Xcode creates the certificate and provisioning profile itself. The build number is the workflow run number.
+
+#### What both stores require
+
+- **Account deletion inside the app:** Profile → Settings → Delete my account (password plus typing DELETE). This calls `POST /api/auth/delete`, which removes the account and every row it created, plus follows, notifications and mutes that point at it.
+- **A privacy policy URL:** `/privacy` (`src/pages/Privacy.jsx`), which opens without signing in. Fill in the contact email at the top of that file before submitting.
+- Google Play's Data safety form and Apple's privacy labels should match that page: email, name, user content, no tracking, no ads, data not sold, deletion available.
 
 Publishing needs a Google Play developer account ($25, one time) and an Apple Developer account ($99 a year). Apple reviews apps that mainly show a website strictly (guideline 4.2), so describe the journal and analysis features clearly when you submit.
 

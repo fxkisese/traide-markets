@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer } from 'recharts';
 import { useSearchParams } from 'react-router-dom';
-import { UserCircle2, Dna, Award, Sparkles, Settings, Sun, Moon, Monitor, Palette, Download, Camera, Layers, Lock, Save, RotateCcw, FileJson, FileSpreadsheet, ShieldCheck } from 'lucide-react';
-import { Card, CardHeader, Avatar, Badge, Button, Field, Input, Select, Textarea, Markdown, Skeleton, Tabs } from '../components/ui';
+import { UserCircle2, Dna, Award, Sparkles, Settings, Sun, Moon, Monitor, Palette, Download, Camera, Layers, Lock, Save, RotateCcw, FileJson, FileSpreadsheet, ShieldCheck, Trash2 } from 'lucide-react';
+import { Card, CardHeader, Avatar, Badge, Button, Dialog, Field, Input, Select, Textarea, Markdown, Skeleton, Tabs } from '../components/ui';
 import { useEntityList, useAI } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
 import { base44, exportAll, resetAll, IS_LOCAL } from '../api/base44Client';
@@ -94,6 +94,47 @@ function ResetToDemo({ user }) {
   return <Button variant="danger" className="w-full" icon={RotateCcw} disabled={busy} onClick={run}>{busy ? 'Resetting…' : 'Reset to demo data'}</Button>;
 }
 
+/** "Delete my account": required by the App Store and Google Play for apps with sign-up. */
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const close = () => { if (busy) return; setOpen(false); setPassword(''); setTyped(''); setError(''); };
+  const ready = password && typed.trim().toUpperCase() === 'DELETE' && !busy;
+  const run = async (e) => {
+    e?.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    setError('');
+    try {
+      await base44.auth.deleteAccount(password);
+    } catch (err) {
+      setBusy(false);
+      setError(err.message);
+    }
+  };
+  return (
+    <>
+      <Button variant="danger" className="w-full" icon={Trash2} onClick={() => setOpen(true)}>Delete my account</Button>
+      <Dialog open={open} onClose={close} icon={Trash2} title="Delete your account?"
+        subtitle="This cannot be undone."
+        footer={<><Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button><Button variant="danger" onClick={run} disabled={!ready}>{busy ? 'Deleting…' : 'Delete forever'}</Button></>}>
+        <form className="space-y-4" onSubmit={run}>
+          <p className="text-sm text-slate-300">
+            Your account and everything in it are removed right away: trades, accounts, notes, watchlists, learning progress, settings,
+            and your community posts, comments and likes. Download an export first if you want a copy.
+          </p>
+          <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          <Field label="Type DELETE to confirm"><Input value={typed} autoCapitalize="characters" autoCorrect="off" onChange={(e) => setTyped(e.target.value)} /></Field>
+          {error && <p className="text-sm text-rose-500">{error}</p>}
+        </form>
+      </Dialog>
+    </>
+  );
+}
+
 function ExportMyData() {
   const toast = useToast();
   const json = async () => { downloadFile(`traide-export-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll(), null, 2)); toast({ title: 'Export downloaded', tone: 'emerald' }); };
@@ -109,7 +150,7 @@ function ExportMyData() {
       <div className="space-y-2 p-4">
         <Button className="w-full justify-start" icon={FileJson} onClick={json}>Full account export (JSON)</Button>
         <Button className="w-full justify-start" icon={FileSpreadsheet} onClick={csv}>NSE trades (CSV)</Button>
-        <p className="flex items-center gap-1.5 pt-1 text-2xs text-slate-500"><ShieldCheck className="h-3 w-3" />Your data is stored locally in this browser. Exports never leave your device.</p>
+        <p className="flex items-center gap-1.5 pt-1 text-2xs text-slate-500"><ShieldCheck className="h-3 w-3" />{IS_LOCAL ? 'Your data is stored locally in this browser. Exports never leave your device.' : 'Exports download straight to this device.'}</p>
       </div>
     </Card>
   );
@@ -292,6 +333,8 @@ export default function Profile() {
                 <div className="space-y-3 p-4">
                   <Button className="w-full" icon={LogOut} onClick={() => base44.auth.logout()}>Sign out</Button>
                   <ResetToDemo user={user} />
+                  <DeleteAccount />
+                  <a href="/privacy" className="block pt-1 text-center text-2xs text-slate-500 underline-offset-2 hover:underline">Privacy policy</a>
                 </div>
               </Card>
             )}

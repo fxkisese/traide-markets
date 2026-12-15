@@ -188,6 +188,26 @@ try {
   const again = await runNode(['server/seed.js', '--email', seedEmail], process.env);
   check('seeding twice does not duplicate', again.status === 0 && (await s('GET', 'entities/NSETrade')).body.length === seeded.length);
 
+  console.log('delete my account');
+  const c = client();
+  await signup(c, 'carol');
+  const carolTrade = (await c('POST', 'entities/Trade', { symbol: 'SCOM', pnl: 10 })).body;
+  const carolPost = (await c('POST', 'entities/SocialPost', { content: 'bye' })).body;
+  await b('POST', 'entities/Follow', { following_email: mail('carol') });
+  const bobBefore = (await b('GET', 'entities/Trade')).body.length;
+  check('delete: wrong password refused', (await c('POST', 'auth/delete', { password: 'not-the-password', confirm: 'DELETE' })).status === 403);
+  check('delete: needs typed confirmation', (await c('POST', 'auth/delete', { password: PASSWORD })).status === 400);
+  check('delete: signed out refused', (await client()('POST', 'auth/delete', { password: PASSWORD, confirm: 'DELETE' })).status === 401);
+  r = await c('POST', 'auth/delete', { password: PASSWORD, confirm: 'DELETE' });
+  check('delete: account deleted', r.status === 200 && r.body.deleted === true, r.status);
+  check('delete: session ended', (await c('GET', 'auth/me')).status === 401);
+  check('delete: cannot sign in again', (await client()('POST', 'auth/login', { email: mail('carol'), password: PASSWORD })).status === 401);
+  check('delete: her trade is gone', (await db('select 1 from trade where id = $1', [carolTrade.id])).length === 0);
+  check('delete: her community post is gone', (await b('GET', `entities/SocialPost/${carolPost.id}`)).status === 404);
+  check('delete: follows of her are gone', (await db('select 1 from follow where following_email = $1', [mail('carol')])).length === 0);
+  check('delete: nothing left with her email', (await db('select count(*)::int n from app_session s join app_user u on u.id = s.user_id where u.email = $1', [mail('carol')]))[0].n === 0);
+  check('delete: other users untouched', (await b('GET', 'entities/Trade')).body.length === bobBefore && (await b('GET', 'auth/me')).status === 200);
+
   if (existsSync(path.join(dist, 'index.html'))) {
     console.log('built app (dist/)');
     const page = await fetch(`${base}/Journal`);

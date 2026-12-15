@@ -67,6 +67,11 @@ export const base44 = {
     async updateMe(patch) { const u = await request('PATCH', 'auth/me', { body: patch }); emit('User'); return u; },
     async login(email, password) { const u = await request('POST', 'auth/login', { body: { email, password } }); emit('User'); return u; },
     async signup(email, password, full_name) { const u = await request('POST', 'auth/signup', { body: { email, password, full_name } }); emit('User'); return u; },
+    /** Permanently deletes the account and all its data. Needs the password; signs out on success. */
+    async deleteAccount(password) {
+      await request('POST', 'auth/delete', { body: { password, confirm: 'DELETE' } });
+      window.location.href = '/';
+    },
     isAuthenticated: async () => !!(await base44.auth.me()),
     async logout() {
       try { await request('POST', 'auth/logout'); } finally { window.location.href = '/'; }

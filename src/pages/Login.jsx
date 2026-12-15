@@ -30,7 +30,7 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-full place-items-center p-4">
+    <div className="flex min-h-full flex-col items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <form onSubmit={submit} className="space-y-4 p-6">
           <div className="flex items-center gap-3">
@@ -56,6 +56,7 @@ export default function Login() {
           </button>
         </form>
       </Card>
+      <a href="/privacy" className="mt-4 text-xs opacity-60 hover:opacity-100">Privacy policy</a>
     </div>
   );
 }
