@@ -1,11 +1,10 @@
 /**
  * Privacy policy, shown at /privacy without signing in (the App Store and Google Play link to it).
- * Written from what the app actually stores and sends. Fill in the two TODO values before publishing.
+ * Written from what the app actually stores and sends. Set the contact email in src/lib/legal.js before publishing.
  */
 
-// TODO before store submission: who runs the app, and where people write with privacy questions.
-const OPERATOR = 'TRAIDE Markets';
-const CONTACT_EMAIL = ''; // e.g. privacy@yourdomain.com
+// Operator name and contact email are shared with the terms page: set them in src/lib/legal.js.
+import { OPERATOR, CONTACT_EMAIL } from '../lib/legal';
 const UPDATED = '16 December 2026';
 
 const H = ({ children }) => <h2 className="mt-8 text-lg font-semibold text-slate-100">{children}</h2>;
@@ -103,7 +102,7 @@ export default function Privacy() {
         <P>If we change this policy we will update the date above, and tell you in the app if the change is significant.</P>
 
         <H>Contact</H>
-        <P>Questions about privacy: {contact}.</P>
+        <P>Questions about privacy: {contact}. See also our <a className="text-emerald-400 underline" href="/terms">terms of service</a>.</P>
       </article>
     </div>
   );

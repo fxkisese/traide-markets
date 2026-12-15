@@ -322,6 +322,8 @@ export default function Login() {
           <p className="login-foot">
             <a href="/privacy">Privacy</a>
             <span>·</span>
+            <a href="/terms">Terms</a>
+            <span>·</span>
             Educational tool, not investment advice
           </p>
         </section>
