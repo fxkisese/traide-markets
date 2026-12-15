@@ -21,8 +21,8 @@ const ROUTES = [
   ['/Discovery', 'Discovery'], ['/Profile', 'Profile'], ['/Moderation', 'Moderation', true], ['/StrategyEngine', 'StrategyEngine', true],
   ['/Migration', 'Migration'], ['/ShareCode', 'ShareCode'],
 ].map(([path, name, admin]) => ({ path, Component: page(name), admin }));
-// Public pages: open without signing in (store listings link to the privacy policy).
-const PUBLIC = { '/privacy': page('Privacy') };
+// Public pages: open without signing in (store listings and Google sign-in link to them).
+const PUBLIC = { '/privacy': page('Privacy'), '/terms': page('Terms') };
 
 function PageFallback() {
   return (
