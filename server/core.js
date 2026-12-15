@@ -68,7 +68,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     if (!columnCache.has(table)) {
       const rows = await db(
         `select column_name, data_type from information_schema.columns where table_schema = 'public' and table_name = $1`, [table]);
-      if (!rows.length) fail(500, `Table ${table} is missing. Run db/schema.sql on the database.`);
+      if (!rows.length) fail(500, `Table ${table} is missing. Run "npm run migrate" first.`);
       columnCache.set(table, new Map(rows.map((r) => [r.column_name, r.data_type])));
     }
     return columnCache.get(table);
@@ -256,20 +256,31 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     return toRow(cols)(rows[0]);
   }
 
-  async function create(ent, user, items) {
+  // A past created_date is kept (imports and demo data carry their real history);
+  // anything unreadable or in the future is replaced by the server's clock.
+  const pastDate = (v) => {
+    const t = typeof v === 'string' ? Date.parse(v) : NaN;
+    return Number.isFinite(t) && t <= Date.now() + 60_000 ? new Date(t).toISOString() : undefined;
+  };
+
+  // trusted: only for the seed command, never reachable over HTTP. Keeps created_by as given.
+  async function create(ent, user, items, { trusted = false } = {}) {
     const admin = user.role === 'admin';
-    if (ent.access === 'admin' && !admin) fail(403, `${ent.name}: admin access required`);
+    if ((ent.access === 'admin' || ADMIN_WRITE_ONLY.has(ent.name)) && !admin) fail(403, `${ent.name}: admin access required`);
     const cols = await columns(ent.table);
     const out = [];
     for (const data of items) {
       if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, 'Each record must be an object.');
       const { set, extra } = split(cols, data);
       // Who did this: forced for normal users, filled in when missing for admins.
-      const own = (field) => { if (!admin || !set[field]) set[field] = user.email; };
+      const who = trusted && isEmail(data.created_by) ? data.created_by : user.email;
+      const own = (field) => { if (!admin || !set[field]) set[field] = who; };
       if (cols.has('user_email') && ent.name !== 'SocialNotification') own('user_email');
       if (IDENTITY_FIELD[ent.name]) own(IDENTITY_FIELD[ent.name]);
       if (typeof data.id === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(data.id)) set.id = data.id;
-      set.created_by = user.email;
+      set.created_by = who;
+      const when = pastDate(data.created_date);
+      if (when) set.created_date = when;
       set.extra = JSON.stringify(extra);
       const keys = Object.keys(set);
       const rows = await db(
@@ -316,8 +327,19 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     return { id };
   }
 
+  /** Deletes the user's own rows in every owner-only table ("Reset to demo data"). Nobody else's. */
+  async function resetOwnData(user) {
+    const deleted = {};
+    for (const [name, def] of Object.entries(TABLES)) {
+      if (def.access !== 'owner') continue;
+      const rows = await db(`delete from ${ident(def.table)} where created_by = $1 returning id`, [user.email]);
+      if (rows.length) deleted[name] = rows.length;
+    }
+    return { deleted };
+  }
+
   // ---- router -------------------------------------------------------------
-  return async function handle({ method, path, query = {}, headers = {}, body }) {
+  async function handle({ method, path, query = {}, headers = {}, body }) {
     try {
       headers = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
       const seg = String(path || '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -336,6 +358,12 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
           if (method === 'PATCH') return { status: 200, body: await updateMe(user, body) };
         }
         fail(404, 'Not found');
+      }
+
+      if (seg[0] === 'me' && seg[1] === 'reset' && method === 'POST') {
+        const user = await currentUser(headers);
+        if (!user) fail(401, 'Not signed in.');
+        return { status: 200, body: await resetOwnData(user) };
       }
 
       if (seg[0] === 'entities' && seg[1]) {
@@ -379,5 +407,9 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
       console.error('[api]', e);
       return { status: 500, body: { error: 'Server error. Please try again.' } };
     }
-  };
+  }
+
+  /** For the seed command only: inserts rows as written, created_by included. Not an HTTP route. */
+  handle.seedInsert = (name, rows) => create(entity(name), { email: 'seed@traide.local', role: 'admin' }, rows, { trusted: true });
+  return handle;
 }

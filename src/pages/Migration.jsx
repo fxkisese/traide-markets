@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Import, Upload, FileSpreadsheet, FileJson, CheckCircle2, ArrowRight, Table2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Import, Upload, FileSpreadsheet, FileJson, CheckCircle2, ArrowRight, Table2, HardDrive } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Button, Select, Badge, Empty } from '../components/ui';
-import { base44, importAll } from '../api/base44Client';
+import { base44, importAll, browserData, countImportable } from '../api/base44Client';
 import { useToast } from '../components/ui/toast';
 import { STOCK_MAP, estimateFees } from '../components/nse/nseData';
 import { cn } from '../lib/utils';
@@ -38,6 +38,15 @@ export default function Migration() {
   const [map, setMap] = useState({});
   const [target, setTarget] = useState('Trade');
   const [done, setDone] = useState(null);
+  // Data the old browser-only version saved in this browser (server mode only).
+  const saved = useMemo(() => browserData(), []);
+  const [movingSaved, setMovingSaved] = useState(false);
+  const moveSaved = async () => {
+    setMovingSaved(true);
+    try { const n = await importAll(saved); setDone(n); toast({ title: `Imported ${n} records from this browser`, tone: 'emerald' }); }
+    catch (e) { toast({ title: 'Import failed', description: e.message, tone: 'rose' }); }
+    finally { setMovingSaved(false); }
+  };
 
   const onFile = async (file) => {
     const text = await file.text();
@@ -87,6 +96,13 @@ export default function Migration() {
           <Card key={t} className="p-4"><I className="h-5 w-5 text-emerald-400" /><p className="mt-2 text-[13px] font-semibold text-slate-50">{t}</p><p className="mt-1 text-xs text-slate-500">{d}</p></Card>
         ))}
       </div>
+      {saved && (
+        <Card>
+          <CardHeader label="Found in this browser" title={`${countImportable(saved)} records from the browser-only version`} icon={HardDrive}
+            actions={<Button variant="success" icon={ArrowRight} disabled={movingSaved} onClick={moveSaved}>{movingSaved ? 'Importing…' : 'Import into my account'}</Button>} />
+          <p className="px-4 pb-4 text-xs text-slate-500">Your trades, notes and settings saved by the old version stay in this browser until you import them. Only your own records are copied; demo community posts are left out. Importing twice does not create duplicates.</p>
+        </Card>
+      )}
       <Card>
         <CardHeader label="Step 1" title="Choose file" icon={Upload} actions={<Select className="h-8 w-48 py-0 text-xs" value={target} onChange={(e) => setTarget(e.target.value)} options={[{ value: 'Trade', label: 'Into: Global journal' }, { value: 'NSETrade', label: 'Into: NSE journal' }]} />} />
         <label className="m-4 flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-950/40 py-10 text-xs text-slate-500 transition hover:border-emerald-500/50 hover:text-slate-300">

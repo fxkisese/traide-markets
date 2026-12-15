@@ -1,0 +1,36 @@
+// The Traide Markets server: a normal, long-running Node process.
+//   npm run dev:api  -> node --watch server/index.js --dev : API only, on 127.0.0.1 (Vite proxies /api here)
+//   npm start        -> node server/index.js               : API + the built app in dist/
+// Settings come from the environment or .env.local / .env (see .env.example).
+import path from 'node:path';
+import { ROOT, loadEnv, requireDatabaseUrl } from './env.js';
+import { createPool, queryFn } from './db.js';
+import { createApi } from './core.js';
+import { createAppServer } from './app.js';
+
+loadEnv();
+const dev = process.argv.includes('--dev');
+const pool = createPool(requireDatabaseUrl());
+// Production defaults to HTTPS behaviour (Secure cookies + HSTS). Set USE_HTTPS=false only while
+// testing over plain http on a server address; browsers drop Secure cookies there, so sign-in fails.
+const https = dev ? false : process.env.USE_HTTPS !== 'false';
+
+const handle = createApi({
+  db: queryFn(pool),
+  adminEmails: (process.env.ADMIN_EMAILS || '').split(','),
+  secureCookies: https,
+  market: { apiKey: process.env.EODHD_API_KEY, liveSeconds: process.env.MARKET_LIVE_SECONDS, historySeconds: process.env.MARKET_HISTORY_SECONDS },
+});
+
+const server = createAppServer({ handle, distDir: dev ? null : path.join(ROOT, 'dist'), https });
+const port = Number(process.env.PORT) || 8787;
+const host = process.env.HOST || (dev ? '127.0.0.1' : '0.0.0.0');
+server.listen(port, host, () => {
+  console.log(dev ? `API on http://localhost:${port} (open the app at http://localhost:5173)` : `Traide Markets on http://${host}:${port}`);
+  if (!process.env.ADMIN_EMAILS) console.log('Note: ADMIN_EMAILS is not set, so nobody gets the admin role.');
+  if (!process.env.EODHD_API_KEY) console.log('Note: EODHD_API_KEY is not set, so market prices are unavailable.');
+});
+
+const shutdown = () => server.close(() => pool.end().finally(() => process.exit(0)));
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

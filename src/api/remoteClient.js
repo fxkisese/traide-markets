@@ -4,7 +4,7 @@
  * Sign-in uses an HttpOnly session cookie, so no token is ever readable by page scripts.
  */
 import { runAI } from './aiEngine';
-import { ENTITY_NAMES } from './localClient';
+import { ENTITY_NAMES, ACCESS } from './localClient';
 
 export { ENTITY_NAMES };
 
@@ -101,12 +101,47 @@ export async function exportAll() {
   return out;
 }
 
+/**
+ * The rows of an export that belong to the person who made it. Exports also hold other people's
+ * rows (community posts, and the fictional demo members' posts in the old browser version):
+ * those are left out, so nobody's posts get re-published under this account.
+ */
+function ownRows(data) {
+  const owner = data?.user?.email;
+  const out = {};
+  for (const [n, rows] of Object.entries(data?.entities || {})) {
+    if (!ENTITY_NAMES.includes(n) || !Array.isArray(rows)) continue;
+    const mine = rows.filter((r) => r && typeof r === 'object' && (!owner || !r.created_by || r.created_by === owner));
+    if (mine.length) out[n] = mine;
+  }
+  return out;
+}
+
 /** Upload a JSON export (for example, from the old browser-only version) into this account. */
 export async function importAll(data) {
   let count = 0;
-  for (const [n, rows] of Object.entries(data?.entities || {})) {
-    if (!ENTITY_NAMES.includes(n) || !Array.isArray(rows) || !rows.length) continue;
-    try { count += (await entities[n].bulkCreate(rows)).length; } catch { /* skip tables this user may not write */ }
+  for (const [n, rows] of Object.entries(ownRows(data))) {
+    try { count += (await entities[n].bulkCreate(rows, { silent: true })).length; } catch (e) { console.warn(`[import] ${n}:`, e.message); }
   }
+  listeners.forEach((fn) => fn('*'));
   return count;
+}
+
+/** How many records an export would import (its maker's own rows). */
+export const countImportable = (data) => Object.values(ownRows(data)).reduce((n, rows) => n + rows.length, 0);
+
+// "Reset to demo data" refills the user's owner-only tables, except: notifications and follows
+// (they point at demo community members, who exist only after "npm run seed") and supply/demand
+// zones (in this mode they are drawn from real prices only; see starter.js).
+const RESET_SKIP = new Set(['SocialNotification', 'Follow', 'SupplyDemandZone']);
+
+/** Deletes this user's own data (never anyone else's) and fills it with fresh demo data. */
+export async function resetToDemo(user) {
+  await request('POST', 'me/reset');
+  const { buildDemoData } = await import('./demoData');
+  const data = buildDemoData({ userEmail: user.email });
+  for (const n of ACCESS.owner) {
+    if (!RESET_SKIP.has(n) && data[n]?.length) await entities[n].bulkCreate(data[n], { silent: true });
+  }
+  listeners.forEach((fn) => fn('*'));
 }

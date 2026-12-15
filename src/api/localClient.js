@@ -25,6 +25,7 @@ const ACCESS = {
   open: ['SocialPost', 'SocialComment', 'SocialRoom', 'ResearchSource', 'Report'],
   admin: ['StrategySignal', 'StrategyConfig', 'BotRun', 'BotOrder', 'BotPosition', 'BotAuditLog'],
 };
+export { ACCESS };
 export const ENTITY_NAMES = [...ACCESS.owner, ...ACCESS.open, ...ACCESS.admin];
 
 const DEFAULT_USER = {

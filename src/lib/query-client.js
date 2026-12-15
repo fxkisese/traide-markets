@@ -9,6 +9,7 @@ export const queryClient = new QueryClient({
 
 // Any local write invalidates queries for that entity, matching Base44 realtime behaviour.
 onDataChange((entity) => {
-  queryClient.invalidateQueries({ queryKey: ['entity', entity] });
+  // '*' = many tables changed at once (import, reset to demo data).
+  queryClient.invalidateQueries(entity === '*' ? { queryKey: ['entity'] } : { queryKey: ['entity', entity] });
   if (entity === 'User') queryClient.invalidateQueries({ queryKey: ['me'] });
 });

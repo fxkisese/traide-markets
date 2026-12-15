@@ -1,6 +1,7 @@
 -- Traide Markets: database structure for Neon (PostgreSQL 15+). Works on any Postgres.
 -- Creates the 31 app tables, plus accounts (app_user) and sign-in sessions (app_session).
--- Safe to run more than once: existing tables and data are never dropped or changed.
+-- Written with "if not exists", so it is also safe on a database that already has these tables.
+-- Applied by "npm run migrate" (server/migrate.js), which records it in schema_migrations.
 --
 -- Access groups (enforced by the API server, never by the browser):
 --   owner : each row is private to the user in created_by

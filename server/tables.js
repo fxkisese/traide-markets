@@ -1,4 +1,4 @@
-// App entity -> Postgres table and access group. Must match db/schema.sql.
+// App entity -> Postgres table and access group. Must match db/migrations/.
 const owner = {
   NSETrade: 'nse_trade', NSEWatchlist: 'nse_watchlist', Trade: 'trade', Account: 'account',
   ChecklistItem: 'checklist_item', EmotionLog: 'emotion_log', Note: 'note', LearningProgress: 'learning_progress',

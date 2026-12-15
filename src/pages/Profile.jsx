@@ -74,6 +74,26 @@ function AppearanceSettings() {
   );
 }
 
+function ResetToDemo({ user }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const question = IS_LOCAL
+    ? 'Reset ALL data in this browser and reload fresh demo data? Export first if you want to keep anything.'
+    : 'Replace YOUR journal data (trades, accounts, notes, watchlist, learning progress…) with demo data? Other people\'s data and your community posts are not touched. Export first if you want to keep anything.';
+  const run = async () => {
+    if (!confirm(question)) return;
+    setBusy(true);
+    try {
+      await resetAll(user);
+      window.location.reload();
+    } catch (e) {
+      setBusy(false);
+      toast({ title: 'Reset failed', description: e.message, tone: 'rose' });
+    }
+  };
+  return <Button variant="danger" className="w-full" icon={RotateCcw} disabled={busy} onClick={run}>{busy ? 'Resetting…' : 'Reset to demo data'}</Button>;
+}
+
 function ExportMyData() {
   const toast = useToast();
   const json = async () => { downloadFile(`traide-export-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll(), null, 2)); toast({ title: 'Export downloaded', tone: 'emerald' }); };
@@ -263,7 +283,7 @@ export default function Profile() {
                   <Field label="Role (local testing)" hint="Admins see Moderation and Strategy Engine.">
                     <Select value={user?.role} onChange={(e) => save.mutate({ role: e.target.value })} options={['admin', 'user']} />
                   </Field>
-                  <Button variant="danger" className="w-full" icon={RotateCcw} onClick={() => { if (confirm('Reset ALL local data and reload fresh demo data? Export first if you want to keep anything.')) { resetAll(); window.location.reload(); } }}>Reset to demo data</Button>
+                  <ResetToDemo user={user} />
                 </div>
               </Card>
             ) : (
@@ -271,6 +291,7 @@ export default function Profile() {
                 <CardHeader label="Account" title={user?.email} icon={Lock} />
                 <div className="space-y-3 p-4">
                   <Button className="w-full" icon={LogOut} onClick={() => base44.auth.logout()}>Sign out</Button>
+                  <ResetToDemo user={user} />
                 </div>
               </Card>
             )}
