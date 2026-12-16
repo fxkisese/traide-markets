@@ -1,7 +1,7 @@
 // Traide Markets service worker: makes the installed app start fast and show a page when offline.
 // It only stores the app's own files. /api is never touched, so data is always live and never
 // kept on the device by this worker.
-const VERSION = 'traide-v2'; // bump when cached shell files (icons, manifest) change
+const VERSION = 'traide-v3'; // bump when cached shell files (icons, manifest) change
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -31,8 +31,18 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  // Icons keep their names when they change: serve the saved copy for speed, fetch a fresh one for next time.
+  if (url.pathname.startsWith('/icons/') || url.pathname === '/favicon.ico') {
+    e.respondWith(caches.open(VERSION).then((c) => c.match(req).then((hit) => {
+      const fresh = fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; });
+      if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
+      return fresh;
+    })));
+    return;
+  }
+
   // Built files have a content hash in their name, so a saved copy is always correct.
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  if (url.pathname.startsWith('/assets/')) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
