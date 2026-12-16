@@ -5,23 +5,25 @@ import ChatInterface from '../components/coach/ChatInterface';
 import { useAuth } from '../lib/AuthContext';
 import { useEntityList } from '../lib/hooks';
 import { base44 } from '../api/base44Client';
-import { tradeStats } from '../api/aiEngine';
-import { cn, fmtKES, sum } from '../lib/utils';
+import { useLivePrice } from '../components/market/useLivePrice';
+import { normalizeTrades, summarize } from '../lib/journalStats';
+import { cn, fmtKES, usd } from '../lib/utils';
 
 const PROMPTS = [
-  { icon: TrendingUp, cat: 'Analysis', items: ['Analyse SCOM', 'What do you think of KCB?', 'Any buy signals today?'] },
+  { icon: TrendingUp, cat: 'Markets', items: ["What's happening in the market today?", 'Any buy signals today?', 'How am I doing?'] },
   { icon: Shield, cat: 'Risk', items: ['Size a position for me', 'Where should I put my stop?'] },
   { icon: Brain, cat: 'Mindset', items: ['I keep FOMO buying', 'How do I stop revenge trading?'] },
-  { icon: Coins, cat: 'Costs & income', items: ['What are the trading costs?', 'Best dividend stocks right now'] },
-  { icon: GraduationCap, cat: 'Basics', items: ['How do I start on the NSE?', "What's happening in the market today?"] },
+  { icon: Coins, cat: 'Nairobi stocks', items: ['Analyse SCOM', 'What are the NSE trading costs?', 'Best dividend stocks right now'] },
+  { icon: GraduationCap, cat: 'Basics', items: ['How do I start on the NSE?', "What's happening on the NSE?"] },
 ];
 
 export default function Coach() {
   const { user } = useAuth();
   const { data: nse = [] } = useEntityList('NSETrade');
   const { data: trades = [] } = useEntityList('Trade');
-  const st = tradeStats(trades);
-  const nseClosed = nse.filter((t) => t.status === 'closed');
+  const fx = useLivePrice('USDKES');
+  const usdKes = fx && !fx.unavailable && (fx.real || fx.status === 'simulated') ? fx.price : null;
+  const st = summarize(normalizeTrades(trades, nse, { usdKes }));
   const mode = useMutation({ mutationFn: (m) => base44.auth.updateMe({ coach_mode: m }) });
 
   const ask = (q) => {
@@ -35,7 +37,7 @@ export default function Coach() {
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={Bot} eyebrow="Mind" title="Coach AI" subtitle="An NSE-specialist mentor that reads your journal, rules and the live market" tone="purple"
+      <PageHeader icon={Bot} eyebrow="Mind" title="Coach AI" subtitle="A trading mentor that reads your journal, your rules and live global markets" tone="purple"
         actions={<Badge tone="purple" dot="pulse">Context-aware</Badge>} />
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
         <Card className="flex h-[calc(100vh-220px)] min-h-[560px] flex-col overflow-hidden">
@@ -54,7 +56,7 @@ export default function Coach() {
           <Card>
             <CardHeader label="What I know about you" title="Context" icon={Brain} iconTone="text-purple-400" />
             <div className="grid grid-cols-2 gap-2 p-4 text-xs">
-              {[['NSE trades', nse.length], ['NSE realised', `KES ${fmtKES(sum(nseClosed, (t) => t.pnl_kes), { compact: true, sign: true })}`], ['Global win rate', `${st.winRate.toFixed(0)}%`], ['Profit factor', Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞'], ['Max risk', `${user?.max_risk_per_trade}%`], ['Capital', `KES ${fmtKES(user?.account_balance_kes, { compact: true })}`]].map(([l, v]) => (
+              {[['Trades logged', trades.length + nse.length], ['Net P&L', usd(st.net, { sign: true, dp: 0, compact: Math.abs(st.net) >= 1e5 })], ['Win rate', st.winRate == null ? '—' : `${st.winRate.toFixed(0)}%`], ['Profit factor', st.profitFactor == null ? '—' : Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞'], ['Max risk', user?.max_risk_per_trade != null ? `${user.max_risk_per_trade}%` : '—'], ['Capital', user?.account_balance_kes != null ? `KES ${fmtKES(user.account_balance_kes, { compact: true })}` : '—']].map(([l, v]) => (
                 <div key={l} className="rounded-lg bg-slate-950/50 p-2"><p className="text-2xs text-slate-500">{l}</p><p className="num mt-0.5 font-semibold text-slate-100">{v}</p></div>
               ))}
             </div>

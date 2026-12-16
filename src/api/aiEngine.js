@@ -5,8 +5,10 @@
  * for a real LLM call without changing callers: each task returns the same
  * JSON shape an LLM would be asked for via response_json_schema.
  */
-import { priceStore, generateHistory } from '../components/market/priceEngine';
+import { priceStore, generateHistory, hasRealHistory } from '../components/market/priceEngine';
 import { NSE_STOCKS, STOCK_MAP, SECTORS, DEFAULT_FEE_RATE } from '../components/nse/nseData';
+import { INSTRUMENTS, OVERVIEW_SYMBOLS } from '../lib/instruments';
+import { normalizeTrades, summarize } from '../lib/journalStats';
 import { rsi, sma, atr } from '../lib/indicators';
 import { fmtKES, fmtPct, avg, sum, groupBy, clamp, usd } from '../lib/utils';
 
@@ -87,6 +89,56 @@ export function generateSignals() {
       rsi: t.rsi, trend: t.trend,
     };
   }).sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+}
+
+/**
+ * The same technical rules across the global instruments (indices, stocks, FX, commodities, crypto).
+ * Outside demo mode only instruments with a real price and real daily candles are scored, so a
+ * signal is never computed from simulated history.
+ */
+export function globalSignals() {
+  const quotes = priceStore.getQuotes();
+  const sim = priceStore.isSimulated;
+  const out = [];
+  for (const i of INSTRUMENTS) {
+    const q = quotes[i.symbol];
+    if (!q || (!sim && (!q.real || !hasRealHistory(i.symbol)))) continue;
+    const t = technicals(i.symbol);
+    if (![t.price, t.rsi, t.sma20, t.sma50, t.momentum].every(Number.isFinite)) continue;
+    let score = 0;
+    const reasons = [];
+    if (t.rsi < 35) { score += 2; reasons.push(`RSI ${t.rsi.toFixed(0)}: oversold`); }
+    if (t.rsi > 68) { score -= 2; reasons.push(`RSI ${t.rsi.toFixed(0)}: overbought`); }
+    if (t.price > t.sma20 && t.sma20 > t.sma50) { score += 1.5; reasons.push('Price > 20D > 50D: bullish stack'); }
+    if (t.price < t.sma20 && t.sma20 < t.sma50) { score -= 1.5; reasons.push('Price < 20D < 50D: bearish stack'); }
+    if (t.momentum > 4) { score += 1; reasons.push(`10-day momentum ${fmtPct(t.momentum, 1)}`); }
+    if (t.momentum < -4) { score -= 1; reasons.push(`10-day momentum ${fmtPct(t.momentum, 1)}`); }
+    const direction = score >= 1.5 ? 'buy' : score <= -1.5 ? 'sell' : 'hold';
+    const a = Number.isFinite(t.atr) && t.atr > 0 ? t.atr : t.price * 0.02;
+    out.push({
+      ticker: i.symbol, label: i.label, name: i.name, cls: i.cls, dp: q.dp ?? i.dp, status: q.status, direction,
+      confidence: Math.round(clamp(52 + Math.abs(score) * 8, 50, 91)),
+      entry: t.price,
+      stop: direction === 'sell' ? t.price + 1.5 * a : t.price - 1.5 * a,
+      target: direction === 'sell' ? t.price - 3 * a : t.price + 3 * a,
+      rationale: reasons.length ? reasons : ['No strong technical edge, so stand aside'],
+      score, rsi: t.rsi, trend: t.trend,
+    });
+  }
+  return out.sort((x, y) => Math.abs(y.score) - Math.abs(x.score));
+}
+
+/** A short global market read from live quotes (the coach's "what's happening today"). */
+export function globalMarketBrief() {
+  const quotes = priceStore.getQuotes();
+  const sim = priceStore.isSimulated;
+  const ok = (q) => q && (sim || q.real) && Number.isFinite(q.changePct);
+  const fmt = (q) => `${q.label || q.ticker} ${q.price.toLocaleString('en-US', { maximumFractionDigits: q.dp ?? 2 })} (${fmtPct(q.changePct)})${!sim && q.status && q.status !== 'live' ? ' · delayed' : ''}`;
+  const overview = OVERVIEW_SYMBOLS.map((s) => quotes[s]).filter(ok);
+  const all = Object.values(quotes).filter(ok).sort((a, b) => b.changePct - a.changePct);
+  const up = overview.filter((q) => q.changePct > 0).length;
+  const tone = !overview.length ? null : up > overview.length * 0.6 ? 'Risk-on' : up < overview.length * 0.4 ? 'Risk-off' : 'Mixed';
+  return { overview, gainers: all.slice(0, 3), losers: all.slice(-3).reverse(), tone, fmt };
 }
 
 // ---------- market intelligence --------------------------------------------
@@ -273,29 +325,46 @@ function coach({ prompt = '', trades = [], genericTrades = [], user = {} }) {
     };
   }
   if (/review|performance|my trades|how am i|stats|journal|doing/.test(m)) {
-    const gst = tradeStats(genericTrades);
+    // Both journals together, in USD (NSE trades converted at the live USD/KES rate when there is one).
+    const fx = priceStore.getQuote('USDKES');
+    const usdKes = fx && (fx.real || priceStore.isSimulated) ? fx.price : null;
+    const all = summarize(normalizeTrades(genericTrades, trades, { usdKes }));
+    const pf = all.profitFactor == null ? '—' : Number.isFinite(all.profitFactor) ? all.profitFactor.toFixed(2) : '∞ (no losing trades)';
     return {
-      response: `${tone}**Your performance snapshot**\n\n**NSE journal**\n- ${trades.length} trades logged · ${st.closed.length} closed · ${st.open.length} open\n- Win rate **${st.wr.toFixed(0)}%** · Net realised **KES ${fmtKES(st.net, { sign: true, dp: 0 })}**\n${st.emo.length ? `- Best emotional state: **${[...st.emo].sort((a, b) => b.net - a.net)[0].k}** · Worst: **${[...st.emo].sort((a, b) => a.net - b.net)[0].k}**` : ''}\n\n**Global journal**\n- ${gst.closed} closed trades · win rate ${gst.winRate.toFixed(0)}% · profit factor ${Number.isFinite(gst.profitFactor) ? gst.profitFactor.toFixed(2) : '∞'}\n\n**Focus for this week:** ${st.wr < 50 ? 'be more selective. Only take A-grade setups that pass every checklist item.' : 'protect your edge. Keep size constant and do not increase risk after a winning streak.'}`,
+      response: `${tone}**Your performance snapshot** (all markets)\n\n- ${genericTrades.length + trades.length} trades logged · ${all.closed} closed · ${all.open} open\n- Net realised **${usd(all.net, { sign: true, dp: 0 })}** · win rate **${all.winRate == null ? '—' : `${all.winRate.toFixed(0)}%`}** · profit factor **${pf}**${all.excluded ? `\n- ${all.excluded} NSE trade${all.excluded === 1 ? '' : 's'} not counted (no USD/KES rate right now)` : ''}\n${st.emo.some((e) => e.k !== 'untagged') ? `- NSE emotions: best **${[...st.emo].sort((a, b) => b.net - a.net)[0].k}** · worst **${[...st.emo].sort((a, b) => a.net - b.net)[0].k}**\n` : ''}\n**Focus for this week:** ${all.closed === 0 ? 'log your trades with entry, exit and reasoning so there is something to review.' : (all.winRate ?? 0) < 50 ? 'be more selective. Only take A-grade setups that pass every checklist item.' : 'protect your edge. Keep size constant and do not increase risk after a winning streak.'}`,
       suggestions: ['What is my biggest leak?', 'Which emotion costs me most?', 'Set a goal for next week'],
     };
   }
-  if (/market|today|nasi|movers|what.*happening|sentiment/.test(m)) {
+  // Setups before market context: "any buy signals today?" is about setups, not the day's moves.
+  if (/signal|buy|sell|opportunit|setup|idea/.test(m)) {
+    const nseAsked = /\b(nse|nairobi)\b/.test(m);
+    const sig = (nseAsked ? generateSignals().map((s) => ({ ...s, label: s.ticker, entry: s.entry_kes, stop: s.stop_kes, target: s.target_kes, dp: 2 })) : globalSignals())
+      .filter((s) => s.direction !== 'hold').slice(0, 4);
+    if (!sig.length) return { response: 'No instrument passes the setup rules right now (or price history is still loading). Standing aside is a position too.', suggestions: ["What's happening in the market today?", 'Any NSE signals?'] };
+    const f = (v, dp) => v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    return {
+      response: `**Current technical setups${nseAsked ? ' on the NSE' : ''}** (rule-based, not advice):\n\n${sig.map((s) => `- **${s.label}**: ${s.direction.toUpperCase()} · ${s.confidence}% confidence · entry ~${f(s.entry, s.dp)}, stop ${f(s.stop, s.dp)}, target ${f(s.target, s.dp)}\n  ${s.rationale.join('; ')}`).join('\n')}\n\nAlways run a setup through your checklist and size it with your risk rule before acting.`,
+      suggestions: ['How reliable are these signals?', 'Size a position for me', nseAsked ? 'Any global signals?' : 'Any NSE signals?'],
+    };
+  }
+  if (/\b(nse|nasi|nairobi)\b/.test(m) && /market|today|movers|happening|sentiment/.test(m)) {
     const mi = marketIntel();
     return {
-      response: `**NSE market brief** (simulated feed)\n\n${mi.summary}\n\n**Leaders:** ${mi.leaders.slice(0, 3).map((q) => `${q.ticker} ${fmtPct(q.changePct)}`).join(' · ')}\n**Laggards:** ${mi.laggards.slice(0, 3).map((q) => `${q.ticker} ${fmtPct(q.changePct)}`).join(' · ')}\n\n**Macro to watch:** ${mi.macro.slice(0, 3).map((x) => x.factor).join(', ')}.`,
+      response: `**NSE market brief**\n\n${mi.summary}\n\n**Leaders:** ${mi.leaders.slice(0, 3).map((q) => `${q.ticker} ${fmtPct(q.changePct)}`).join(' · ')}\n**Laggards:** ${mi.laggards.slice(0, 3).map((q) => `${q.ticker} ${fmtPct(q.changePct)}`).join(' · ')}\n\n**Macro to watch:** ${mi.macro.slice(0, 3).map((x) => x.factor).join(', ')}.`,
       suggestions: ['Which sector is strongest?', 'Any buy signals today?', 'How does USD/KES affect stocks?'],
     };
   }
-  if (/signal|buy|sell|opportunit|setup|idea/.test(m)) {
-    const sig = generateSignals().filter((s) => s.direction !== 'hold').slice(0, 4);
+  if (/market|today|movers|what.*happening|sentiment/.test(m)) {
+    const b = globalMarketBrief();
+    if (!b.overview.length) return { response: 'Live prices are not loaded yet, so I can\'t describe the market without guessing. Try again in a moment.', suggestions: ['How am I doing?'] };
     return {
-      response: `**Current technical setups** (rule-based, not advice):\n\n${sig.map((s) => `- **${s.ticker}**: ${s.direction.toUpperCase()} · ${s.confidence}% confidence · entry ~${s.entry_kes.toFixed(2)}, stop ${s.stop_kes.toFixed(2)}, target ${s.target_kes.toFixed(2)}\n  ${s.rationale.join('; ')}`).join('\n')}\n\nAlways run a setup through your checklist and size it with your risk rule before acting.`,
-      suggestions: [`Tell me more about ${sig[0]?.ticker ?? 'SCOM'}`, 'How reliable are these signals?', 'Size a position for me'],
+      response: `**Global market brief**${b.tone ? ` · ${b.tone}` : ''}\n\n${b.overview.map((q) => `- ${b.fmt(q)}`).join('\n')}\n\n**Biggest gainers:** ${b.gainers.map(b.fmt).join(' · ')}\n**Biggest losers:** ${b.losers.map(b.fmt).join(' · ')}\n\nPrices are from the app's live feed; anything marked delayed is not real-time.`,
+      suggestions: ['Any buy signals today?', 'How am I doing?', "What's happening on the NSE?"],
     };
   }
   return {
-    response: `${tone}I'm your NSE trading mentor. I can help you with:\n\n- **Analyse a stock**: e.g. "What do you think of EQTY?"\n- **Review your trading**: "How am I doing?"\n- **Risk & sizing**: "How much should I buy?"\n- **Costs & mechanics**: "What are the fees?", "How do I start?"\n- **Psychology**: "I keep FOMO-buying"\n- **Market context**: "What's happening today?"\n\nAsk me anything. I use your journal and the live (simulated) market feed to answer.`,
-    suggestions: ['How am I doing?', 'Analyse SCOM', 'What are the trading costs?', 'I keep FOMO buying'],
+    response: `${tone}I'm your trading coach. I can help you with:\n\n- **Market context**: "What's happening in the market today?"\n- **Setups**: "Any buy signals today?" across indices, stocks, FX, commodities and crypto\n- **Review your trading**: "How am I doing?"\n- **Risk & sizing**: "How much should I risk?"\n- **Psychology**: "I keep FOMO-buying"\n- **Nairobi stocks**: "Analyse SCOM", "What are the NSE fees?"\n\nI answer from your journal and the app's live market feed.`,
+    suggestions: ['How am I doing?', "What's happening in the market today?", 'Any buy signals today?', 'I keep FOMO buying'],
   };
 }
 
@@ -303,10 +372,10 @@ function coach({ prompt = '', trades = [], genericTrades = [], user = {} }) {
 function narratives() {
   const q = priceStore.getQuotes();
   const riskOn = (q.US500.changePct + q.NAS100.changePct) / 2 - q.VIX.changePct / 10;
-  const usd = -q.EURUSD.changePct;
+  const dollar = -q.EURUSD.changePct;
   return [
     { title: riskOn > 0 ? 'Global risk appetite firm' : 'Risk-off undertone', strength: Math.round(clamp(55 + Math.abs(riskOn) * 30, 40, 95)), bias: riskOn > 0 ? 'bullish' : 'bearish', assets: ['US500', 'NAS100', 'VIX'], body: `US equities ${fmtPct(q.US500.changePct)} with the VIX at ${q.VIX.price.toFixed(1)}. ${riskOn > 0 ? 'Supportive for frontier-market inflows, including Kenyan large caps.' : 'Frontier markets typically see outflows when global volatility rises.'}` },
-    { title: usd > 0 ? 'Dollar strength building' : 'Dollar on the back foot', strength: Math.round(clamp(50 + Math.abs(usd) * 40, 35, 90)), bias: usd > 0 ? 'bearish' : 'bullish', assets: ['EURUSD', 'USDKES', 'XAUUSD'], body: `EUR/USD ${fmtPct(q.EURUSD.changePct)}. A firmer dollar raises the cost of servicing FX debt for emerging markets and pressures the shilling (USD/KES ${q.USDKES.price.toFixed(2)}).` },
+    { title: dollar > 0 ? 'Dollar strength building' : 'Dollar on the back foot', strength: Math.round(clamp(50 + Math.abs(dollar) * 40, 35, 90)), bias: dollar > 0 ? 'bearish' : 'bullish', assets: ['EURUSD', 'USDKES', 'XAUUSD'], body: `EUR/USD ${fmtPct(q.EURUSD.changePct)}. A firmer dollar raises the cost of servicing FX debt for emerging markets and pressures the shilling (USD/KES ${q.USDKES.price.toFixed(2)}).` },
     { title: q.BRENT.changePct > 0 ? 'Oil pushing higher' : 'Oil easing', strength: Math.round(clamp(50 + Math.abs(q.BRENT.changePct) * 15, 35, 90)), bias: q.BRENT.changePct > 0 ? 'bearish' : 'bullish', assets: ['BRENT', 'TOTL', 'KQ'], body: `Brent ${fmtPct(q.BRENT.changePct)} at $${q.BRENT.price.toFixed(2)}. Kenya is a net fuel importer, so higher crude feeds inflation and squeezes airline and transport margins.` },
     { title: 'Gold as the hedge of choice', strength: Math.round(clamp(55 + q.XAUUSD.changePct * 15, 35, 90)), bias: q.XAUUSD.changePct > 0 ? 'bullish' : 'neutral', assets: ['XAUUSD'], body: `Gold ${fmtPct(q.XAUUSD.changePct)} at ${usd(q.XAUUSD.price)}. Central-bank buying and geopolitical risk keep the bid structurally supported.` },
     { title: 'Crypto momentum', strength: Math.round(clamp(50 + Math.abs(q.BTCUSD.changePct) * 8, 30, 90)), bias: q.BTCUSD.changePct > 0 ? 'bullish' : 'bearish', assets: ['BTCUSD', 'ETHUSD'], body: `BTC ${fmtPct(q.BTCUSD.changePct)}, ETH ${fmtPct(q.ETHUSD.changePct)}. Crypto often trades as a high-beta read on global liquidity.` },
@@ -333,6 +402,7 @@ export async function runAI(task, ctx = {}) {
   switch (task) {
     case 'coach': return coach(ctx);
     case 'signals': return { signals: generateSignals() };
+    case 'global_signals': return { signals: globalSignals() };
     case 'market_intel': return marketIntel();
     case 'journal_analysis': return journalAnalysis(ctx);
     case 'trade_analysis': return tradeAnalysis(ctx);

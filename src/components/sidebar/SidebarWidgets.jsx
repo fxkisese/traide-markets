@@ -1,11 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Bot, ListChecks, Search, Command } from 'lucide-react';
 import { useEntityList } from '../../lib/hooks';
-import { useIndices, useLivePrice } from '../market/useLivePrice';
+import { useLivePrices, useMarketStatus } from '../market/useLivePrice';
 import { Sparkline } from '../ui';
-import { cn, fmtKES, fmtPct, todayISO, sum, usd, localDateISO } from '../../lib/utils';
+import { cn, fmtNum, fmtPct, todayISO, sum, usd, localDateISO } from '../../lib/utils';
 import { useAuth } from '../../lib/AuthContext';
 import { computeCompliance } from '../compliance/complianceEngine';
+import { normalizeTrades } from '../../lib/journalStats';
 
 export function SidebarSearch({ onOpen }) {
   return (
@@ -22,8 +23,12 @@ export function TraderStatusWidget() {
   const { data: trades = [] } = useEntityList('Trade');
   const { data: nse = [] } = useEntityList('NSETrade');
   const { data: accounts = [] } = useEntityList('Account');
+  const quotes = useLivePrices();
+  const fx = quotes.USDKES;
+  const usdKes = fx && !fx.unavailable && (fx.real || fx.status === 'simulated') ? fx.price : null;
   const today = todayISO();
-  const todayPnl = sum(trades.filter((t) => (t.exit_date && localDateISO(t.exit_date)) === today), (t) => t.pnl);
+  // Same rows as the dashboard KPIs: both journals, net of fees, in USD.
+  const todayPnl = sum(normalizeTrades(trades, nse, { usdKes }).filter((r) => r.status === 'closed' && r.pnl != null && r.closedAt && localDateISO(r.closedAt) === today), (r) => r.pnl);
   const comp = computeCompliance({ trades, nseTrades: nse, user, accounts });
   return (
     <Link to="/Compliance" className="block rounded-xl border border-slate-800 bg-surface p-3 transition-colors hover:border-slate-700">
@@ -47,23 +52,23 @@ export function TraderStatusWidget() {
   );
 }
 
+// One benchmark per major asset class.
+const PULSE = ['US500', 'EURUSD', 'XAUUSD', 'BTCUSD'];
+
 export function MarketPulse() {
-  const idx = useIndices();
-  const usd = useLivePrice('USDKES');
-  const rows = [
-    { k: 'NASI', q: idx.NASI, dp: 2 },
-    { k: 'NSE 20', q: idx.NSE20, dp: 2 },
-    { k: 'USD/KES', q: usd, dp: 2 },
-  ];
+  const quotes = useLivePrices();
+  const simulated = useMarketStatus().mode === 'simulated';
+  const rows = PULSE.map((t) => quotes[t]).filter((q) => q && !q.unavailable && (simulated || q.real));
+  if (!rows.length) return null;
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
       <p className="label mb-2">Market pulse</p>
       <div className="space-y-2">
-        {rows.map(({ k, q, dp }) => q && (
-          <div key={k} className="flex items-center gap-2">
-            <span className="w-14 text-2xs font-medium text-slate-400">{k}</span>
+        {rows.map((q) => (
+          <div key={q.ticker} className="flex items-center gap-2" title={!simulated && q.status !== 'live' ? `${q.name || q.label}: delayed` : q.name || q.label}>
+            <span className="w-14 truncate text-2xs font-medium text-slate-400">{q.label || q.ticker}</span>
             <Sparkline data={q.spark} width={52} height={16} fill={false} />
-            <span className="num ml-auto text-xs text-slate-200">{q.price.toFixed(dp)}</span>
+            <span className="num ml-auto text-xs text-slate-200">{fmtNum(q.price, q.dp ?? 2)}</span>
             <span className={cn('num w-12 text-right text-2xs', q.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{fmtPct(q.changePct)}</span>
           </div>
         ))}

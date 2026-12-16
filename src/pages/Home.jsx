@@ -15,7 +15,10 @@ import { searchInstruments, fetchBriefing, localBriefing } from '../api/market';
 import MarketSessionsClock from '../components/market/MarketSessionsClock';
 import { cn, fmtKES, fmtNum, fmtPct, fmtDate, usd } from '../lib/utils';
 
-const REFRESH_MS = 60_000; // journal re-read, so trades added on another device show up
+// Journal re-read, so trades added, edited or deleted on another device show up without a reload.
+// (Writes in this browser, in any tab, refresh the stats at once: see onDataChange.)
+const REFRESH_MS = 30_000;
+const LIVE = { refetchInterval: REFRESH_MS, refetchOnWindowFocus: true };
 
 function greetingFor(h) {
   if (h >= 5 && h < 12) return 'Good morning';
@@ -49,10 +52,10 @@ function Freshness({ q, simulated }) {
 
 export default function Home() {
   const { user } = useAuth();
-  const { data: trades = [], isLoading } = useEntityList('Trade', { sort: 'entry_date', refetchInterval: REFRESH_MS });
-  const { data: nse = [] } = useEntityList('NSETrade', { refetchInterval: REFRESH_MS });
-  const { data: watchItems = [] } = useEntityList('WatchlistItem', { sort: 'created_date' });
-  const { data: nseWatch = [] } = useEntityList('NSEWatchlist');
+  const { data: trades = [], isLoading } = useEntityList('Trade', { sort: 'entry_date', ...LIVE });
+  const { data: nse = [] } = useEntityList('NSETrade', LIVE);
+  const { data: watchItems = [] } = useEntityList('WatchlistItem', { sort: 'created_date', refetchOnWindowFocus: true });
+  const { data: nseWatch = [] } = useEntityList('NSEWatchlist', { refetchOnWindowFocus: true });
   const { data: accounts = [] } = useEntityList('Account');
   const quotes = useLivePrices();
   const market = useMarketStatus();
@@ -88,7 +91,14 @@ export default function Home() {
   })();
 
   const heroQuotes = ['US500', 'XAUUSD', 'BTCUSD'].map((t) => quotes[t]).filter((q) => shown(q, simulated));
-  const { data: sig } = useAI('signals', {}, { key: ['home'] });
+  // Setups across global instruments, re-scored as prices update.
+  const priceVersion = `${market.updatedAt || ''}:${market.historyAt || ''}`;
+  const { data: sig } = useAI('global_signals', {}, { key: ['home', priceVersion], enabled: market.mode === 'real' || simulated });
+  // Changes whenever a trade is added, edited or deleted, so the briefing follows the journal.
+  const journalKey = useMemo(() => {
+    const latest = [...trades, ...nse].reduce((m, t) => (String(t.updated_date || t.created_date || '') > m ? String(t.updated_date || t.created_date) : m), '');
+    return `${trades.length}:${nse.length}:${st.closed}:${Math.round(st.net)}:${latest}`;
+  }, [trades, nse, st.closed, st.net]);
 
   return (
     <div className="space-y-5">
@@ -153,7 +163,7 @@ export default function Home() {
 
       <div className="grid gap-5 xl:grid-cols-3">
         <EquityCard series={series} hasTrades={hasTrades} />
-        <BriefingCard rows={rows} quotes={quotes} watched={watchlist.map((w) => w.symbol)} simulated={simulated} journalKey={`${trades.length}:${nse.length}:${st.closed}`} enabled={!!user} />
+        <BriefingCard rows={rows} quotes={quotes} watched={watchlist.map((w) => w.symbol)} simulated={simulated} journalKey={journalKey} enabled={!!user} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
@@ -162,20 +172,22 @@ export default function Home() {
 
         {/* Signals */}
         <Card className="lg:col-span-2 xl:col-span-1">
-          <CardHeader label="AI signals" title="Highest conviction setups" icon={Zap} iconTone="text-blue-400" actions={<Link to="/NSEHub?tab=signals"><Button size="xs" variant="ghost">All</Button></Link>} />
+          <CardHeader label="AI signals" title="Highest conviction setups" icon={Zap} iconTone="text-blue-400" actions={<Link to="/Coach"><Button size="xs" variant="ghost">Ask coach</Button></Link>} />
           <div className="space-y-2 p-3">
-            {!sig && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16" />)}
+            {!sig && market.mode !== 'error' && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16" />)}
+            {!sig && market.mode === 'error' && <p className="px-1 py-6 text-center text-xs text-slate-500">Prices are unavailable, so no setups can be scored.</p>}
             {sig && !sig.signals.some((s) => s.direction !== 'hold') && <p className="px-1 py-6 text-center text-xs text-slate-500">No high-conviction setups right now.</p>}
             {sig?.signals.filter((s) => s.direction !== 'hold').slice(0, 3).map((s) => (
-              <div key={s.ticker} className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+              <Link key={s.ticker} to={`/MarketAnalyzer?s=${encodeURIComponent(s.ticker)}`} className="block rounded-lg border border-slate-800 bg-slate-950/50 p-3 transition hover:border-slate-700">
                 <div className="flex items-center gap-2">
-                  <span className="text-[13px] font-semibold text-slate-50">{s.ticker}</span>
+                  <span className="text-[13px] font-semibold text-slate-50">{s.label}</span>
                   <Badge tone={s.direction === 'buy' ? 'emerald' : 'rose'}>{s.direction}</Badge>
+                  <span className="text-2xs text-slate-500">{ASSET_CLASSES.find((c) => c.id === s.cls)?.label}</span>
                   <span className="num ml-auto text-xs text-slate-400">{s.confidence}%</span>
                 </div>
                 <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800"><div className={cn('h-full rounded-full', s.direction === 'buy' ? 'bg-emerald-500' : 'bg-rose-500')} style={{ width: `${s.confidence}%` }} /></div>
                 <p className="mt-2 truncate text-2xs text-slate-500">{s.rationale.join(' · ')}</p>
-              </div>
+              </Link>
             ))}
           </div>
         </Card>

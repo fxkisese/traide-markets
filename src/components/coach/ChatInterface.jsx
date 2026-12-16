@@ -8,7 +8,7 @@ import { cn } from '../../lib/utils';
 
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch { return null; } };
 
-export default function ChatInterface({ channel = 'coach', starter = ['How am I doing?', 'Analyse SCOM', 'What are the trading costs?', 'I keep FOMO buying'], className, compact }) {
+export default function ChatInterface({ channel = 'coach', starter = ['How am I doing?', "What's happening in the market today?", 'Any buy signals today?', 'I keep FOMO buying'], className, compact }) {
   const key = `traide:chat:${channel}`;
   const { user } = useAuth();
   const { data: trades = [] } = useEntityList('NSETrade');
@@ -45,8 +45,8 @@ export default function ChatInterface({ channel = 'coach', starter = ['How am I 
               <Bot className="h-6 w-6 text-purple-300" />
               <span className="absolute -right-1 -top-1 h-3 w-3 animate-pulseDot rounded-full bg-emerald-400 ring-2 ring-ink" />
             </span>
-            <p className="mt-4 text-sm font-semibold text-slate-50">Your NSE trading mentor</p>
-            <p className="mt-1 max-w-sm text-xs text-slate-500">I read your journal, the live market and your rules. Ask about a stock, your performance, sizing, costs or your mindset.</p>
+            <p className="mt-4 text-sm font-semibold text-slate-50">Your trading coach</p>
+            <p className="mt-1 max-w-sm text-xs text-slate-500">I read your journal, live global markets and your rules. Ask about today's market, setups, your performance, sizing or your mindset.</p>
           </div>
         )}
         {msgs.map((m, i) => (

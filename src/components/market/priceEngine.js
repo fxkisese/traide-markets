@@ -270,6 +270,7 @@ async function loadHistory() {
   try {
     applyHistory(await getJSON(withSymbols('/api/market/history')));
     historyLoadedAt = Date.now();
+    setStatus({ historyAt: historyLoadedAt });
   } catch (e) {
     console.warn('[prices] history unavailable:', e.message);
   }

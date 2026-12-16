@@ -115,7 +115,8 @@ export function createBriefing({ db, market, ai = {} }) {
 
   return async function briefing(user) {
     const f = await facts(user);
-    const key = JSON.stringify([f.focus.map((x) => x.symbol), f.perf?.closed, f.perf?.open, f.perf?.totalTradesLogged]);
+    // Any change to the journal's figures (a trade added, edited or deleted) writes a new briefing.
+    const key = JSON.stringify([f.focus.map((x) => x.symbol), f.perf?.closed, f.perf?.open, f.perf?.totalTradesLogged, f.perf?.net, f.perf?.winRate]);
     const hit = cache.get(user.email);
     if (hit && hit.key === key && Date.now() - hit.at < CACHE_MS && hit.body.generatedBy === 'claude') return hit.body;
     const written = await write(f);

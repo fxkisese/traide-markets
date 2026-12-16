@@ -10,7 +10,12 @@ export { ENTITY_NAMES };
 
 const listeners = new Set();
 export const onDataChange = (fn) => (listeners.add(fn), () => listeners.delete(fn));
-const emit = (entity) => listeners.forEach((fn) => fn(entity));
+const notifyLocal = (entity) => listeners.forEach((fn) => fn(entity));
+// Other tabs of this app hear about every write too, so an open dashboard updates at once.
+// (Other devices pick changes up on their next poll or when the window regains focus.)
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('traide:data') : null;
+channel?.addEventListener('message', (e) => { if (typeof e.data?.entity === 'string') notifyLocal(e.data.entity); });
+const emit = (entity) => { notifyLocal(entity); try { channel?.postMessage({ entity }); } catch { /* ignore */ } };
 
 export class ApiError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code; }
@@ -132,7 +137,7 @@ export async function importAll(data) {
   for (const [n, rows] of Object.entries(ownRows(data))) {
     try { count += (await entities[n].bulkCreate(rows, { silent: true })).length; } catch (e) { console.warn(`[import] ${n}:`, e.message); }
   }
-  listeners.forEach((fn) => fn('*'));
+  emit('*');
   return count;
 }
 
@@ -152,5 +157,5 @@ export async function resetToDemo(user) {
   for (const n of ACCESS.owner) {
     if (!RESET_SKIP.has(n) && data[n]?.length) await entities[n].bulkCreate(data[n], { silent: true });
   }
-  listeners.forEach((fn) => fn('*'));
+  emit('*');
 }

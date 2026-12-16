@@ -2,12 +2,13 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { base44, getProfiles } from '../api/base44Client';
 import { useToast } from '../components/ui/toast';
 
-export function useEntityList(name, { sort = '-created_date', filter, limit, enabled = true, refetchInterval } = {}) {
+export function useEntityList(name, { sort = '-created_date', filter, limit, enabled = true, refetchInterval, refetchOnWindowFocus } = {}) {
   return useQuery({
     queryKey: ['entity', name, sort, filter ? JSON.stringify(filter) : null, limit],
     queryFn: () => (filter ? base44.entities[name].filter(filter, sort, limit) : base44.entities[name].list(sort, limit)),
     enabled,
     refetchInterval,
+    ...(refetchOnWindowFocus != null && { refetchOnWindowFocus }),
   });
 }
 
@@ -38,6 +39,8 @@ export function useAI(task, context, { enabled = true, key = [] } = {}) {
     queryFn: () => base44.integrations.Core.InvokeLLM({ task, context }),
     enabled,
     staleTime: 60_000,
+    // A new key (e.g. fresh prices) keeps the last answer on screen until the new one is ready.
+    placeholderData: (prev) => prev,
   });
 }
 
