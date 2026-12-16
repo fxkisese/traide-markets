@@ -1,5 +1,6 @@
 import { createPyth } from './pyth.js';
 import { createEodhd } from './eodhd.js';
+import { createCache } from './cache.js';
 import { INSTRUMENTS, INSTRUMENT_MAP, NSE_EODHD, PYTH_PREFIX, isPythKey, pythClass, pythLabel } from '../src/lib/instruments.js';
 import { NSE_STOCKS } from '../src/components/nse/nseData.js';
 
@@ -37,18 +38,7 @@ const dpFor = (price, cls) => {
 
 // cachePrefix keeps a separate set of saved data (the tests use it so they never touch the real cache).
 export function createMarket({ db, apiKey, pythKey, fetchImpl = fetch, liveSeconds, cachePrefix = '' }) {
-  let tableReady = null;
-  const ensureTable = () => (tableReady ??= db(
-    `create table if not exists market_cache (key text primary key, data jsonb not null, updated_at timestamptz not null default now())`, [],
-  ).catch((e) => { tableReady = null; throw e; }));
-  const store = {
-    load: async (key) => { await ensureTable(); return (await db(`select data from market_cache where key = $1`, [cachePrefix + key]))[0]?.data ?? null; },
-    save: async (key, data) => {
-      await ensureTable();
-      await db(`insert into market_cache (key, data, updated_at) values ($1, $2, now())
-                on conflict (key) do update set data = excluded.data, updated_at = now()`, [cachePrefix + key, JSON.stringify(data)]);
-    },
-  };
+  const store = createCache(db, cachePrefix);
 
   const pyth = pythKey ? createPyth({ apiKey: pythKey, fetchImpl, store }) : null;
   const eod = apiKey ? createEodhd({ apiKey, fetchImpl, store, liveSeconds }) : null;

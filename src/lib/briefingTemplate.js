@@ -8,6 +8,15 @@ const pct = (v) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' :
 const money = (v) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : '−'}$${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 })}`);
 const price = (q) => (q.price == null ? '—' : q.price.toLocaleString('en-US', { maximumFractionDigits: q.price >= 1000 ? 0 : q.price >= 10 ? 2 : 4 }));
 
+const USD_SENSITIVE = ['XAUUSD', 'XAGUSD', 'US500', 'NAS100', 'US30', 'BTCUSD'];
+const GENERIC = { USD: 'USD pairs, gold and US indices', EUR: 'EUR pairs', GBP: 'GBP pairs', JPY: 'JPY pairs', AUD: 'AUD pairs', NZD: 'NZD pairs', CAD: 'CAD pairs and oil', CHF: 'CHF pairs', CNY: 'AUD, NZD and Asian markets', KES: 'USD/KES and Nairobi stocks' };
+/** Which of the user's instruments a currency's release could move, or the usual ones. */
+function affects(cur, focus) {
+  if (!cur) return 'markets broadly';
+  const mine = focus.filter((q) => q.symbol?.includes(cur) || (cur === 'USD' && USD_SENSITIVE.includes(q.symbol))).map((q) => q.label).slice(0, 3);
+  return mine.length ? mine.join(', ') : GENERIC[cur] || `${cur} pairs`;
+}
+
 /** Instruments in a list with a known move, biggest first. */
 export const byMove = (list) => list.filter((q) => q && Number.isFinite(q.changePct)).sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct));
 
@@ -35,6 +44,17 @@ export function briefingFromFacts(facts) {
   if (movers.length) {
     const head = facts.personalized ? 'Your instruments' : 'Key movers';
     lines.push(`**${head}.** ${movers.map((q) => `${q.label} ${pct(q.changePct)} at ${price(q)}${q.status && q.status !== 'live' ? ' (delayed)' : ''}`).join('; ')}.`);
+  }
+
+  const events = facts.events || [];
+  if (events.length) {
+    const next = events.filter((e) => !e.released).slice(0, 2);
+    const done = events.filter((e) => e.released && e.actual).slice(-1);
+    const parts = [
+      ...done.map((e) => `${e.currency ? `${e.currency} ` : ''}${e.title} came in at ${e.actual}${e.forecast ? ` vs ${e.forecast} forecast` : ''}${e.result === 'better' ? ' (beat)' : e.result === 'worse' ? ' (missed)' : e.result === 'inline' ? ' (in line)' : ''}`),
+      ...next.map((e) => `${e.currency ? `${e.currency} ` : ''}${e.title} at ${e.time}: expect volatility on ${affects(e.currency, facts.focus || [])}`),
+    ];
+    if (parts.length) lines.push(`**Today's calendar.** ${parts.join('. ')}.`);
   }
 
   const p = facts.perf;

@@ -32,6 +32,7 @@ Needs Node 20.12 or newer and a Postgres database (a free Neon project works). T
 | `ADMIN_EMAILS` | recommended | Comma-separated emails that get the admin role on sign-up or sign-in. |
 | `EODHD_API_KEY` | for prices | eodhd.com API token: Nairobi stocks, USD/KES, VIX and the daily candles behind every chart. |
 | `PYTH_API_KEY` | optional | Pyth Pro key: real-time prices for every feed the key is entitled to (entitlements are probed and cached, so feeds light up on their own after a plan upgrade). Feeds it refuses fall back to EODHD. See `server/pyth.js`. |
+| `FINNHUB_API_KEY` | optional | finnhub.io key. Adds Finnhub market and company news to the home page feed. If the plan includes the economic calendar, it also replaces the Forex Factory calendar and fills in actual values as they are released. Without it, the calendar comes from the free Forex Factory feed (no actual values) and news from publishers' RSS feeds. See `server/news.js`. |
 | `GOOGLE_CLIENT_ID` | optional | OAuth 2.0 **Web** client ID from Google Cloud Console. Turns on "Sign in with Google" (web only; hidden in the store apps). No client secret is needed. |
 | `MARKET_LIVE_SECONDS` | no | Paid EODHD plans only: seconds between live fetches (default 60). The free plan is paced from its daily call counter. |
 | `ANTHROPIC_API_KEY` | optional | Claude API key for the dashboard briefing. Without it (or the gateway below) a fact template is used. |
@@ -201,6 +202,8 @@ server/
   migrate.js   migration runner          seed.js   demo data command
   market.js    real prices: Pyth real-time where available, EODHD for the rest and for daily candles
   pyth.js      Pyth Pro client (feed IDs, entitlement fallback)
+  news.js      economic calendar (Finnhub or Forex Factory) and headlines (RSS, plus Finnhub)
+  cache.js     the market_cache key-value store shared by market.js and news.js
 db/migrations/ SQL migrations
 src/api/
   base44Client.js  what the pages import: picks the server client, or the local one in demo mode
@@ -225,5 +228,6 @@ src/api/
 ## Important notes
 
 - Market prices come from Pyth (real-time, where the key has access) and EODHD (delayed; Nairobi prices are end-of-day on the free plan). Fundamentals (P/E, yield, ROE…) are illustrative reference values, so verify them against company filings.
+- The economic calendar comes from the Forex Factory weekly feed (this week only, no actual values) unless `FINNHUB_API_KEY` is set with a plan that includes Finnhub's calendar. Headlines come from ForexLive, FXStreet, CNBC, Investing.com, CoinDesk and Cointelegraph RSS feeds, plus Finnhub news when a key is set. Each item links to the publisher.
 - Fee estimates use an all-in default of 1.85% per side. Set your broker's actual rate in Profile.
 - Signals, scores and coaching are educational and are **not investment advice**.

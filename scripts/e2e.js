@@ -108,14 +108,49 @@ const marketFetch = async (url, opts = {}) => {
     if (u.pathname === '/api/eod/SAFARI.XNAI') return reply(200, [{ date: day(3), open: 30, high: 31, low: 29, close: 30, volume: 1 }, { date: day(2), open: 30, high: 32, low: 30, close: 31.5, volume: 1 }]);
     if (u.pathname.startsWith('/api/eod/')) return reply(200, []);
   }
+  if (u.host === 'finnhub.io') {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (u.pathname === '/api/v1/calendar/economic') return reply(200, { economicCalendar: E2E_EVENTS });
+    if (u.pathname === '/api/v1/news') return reply(200, u.searchParams.get('category') === 'crypto' ? [{ headline: 'Bitcoin climbs past record', url: 'https://example.test/btc', source: 'E2E Wire', datetime: nowSec - 600 }] : []);
+    if (u.pathname === '/api/v1/company-news') return reply(200, u.searchParams.get('symbol') === 'NVDA' ? [{ headline: 'Chipmaker unveils new data-centre part', url: 'https://example.test/nv', source: 'E2E Wire', datetime: nowSec - 1200, related: 'NVDA' }] : []);
+  }
+  if (u.host === 'feeds.e2e.test') return new Response(E2E_RSS(), { status: 200, headers: { 'Content-Type': 'application/rss+xml' } });
+  if (u.host === 'nfs.faireconomy.media') return reply(200, FF_ROWS);
   return reply(404, { error: 'not stubbed' });
 };
+
+// Calendar and news stand-ins: Finnhub (calendar with actuals, market + company news), one RSS feed
+// and the Forex Factory weekly feed. Event times are kept inside today (UTC) for the briefing test.
+const dayStart = Date.parse(`${day(0)}T00:00:00Z`);
+const tUp = Date.now() + Math.min(2 * 3600_000, (dayStart + 864e5 - Date.now()) / 2);
+const tDone = Date.now() - Math.min(30 * 60_000, (Date.now() - dayStart) / 2);
+const fhTime = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+const E2E_EVENTS = [
+  { country: 'US', event: 'CPI y/y', time: fhTime(tDone), impact: 'high', actual: 3.1, estimate: 3.0, prev: 2.9, unit: '%' },
+  { country: 'US', event: 'Fed Chair Powell Speaks', time: fhTime(tUp), impact: 'high', actual: null, estimate: null, prev: null, unit: '' },
+  { country: 'JP', event: 'Tertiary Industry Activity m/m', time: fhTime(tUp), impact: 'low', actual: null, estimate: 0.2, prev: -0.1, unit: '%' },
+  // Released a few minutes ago, actual not published yet: the service should look again every 2 minutes.
+  { country: 'DE', event: 'German Ifo Business Climate', time: fhTime(Date.now() - Math.min(5 * 60_000, (Date.now() - dayStart) / 2)), impact: 'high', actual: null, estimate: 88.5, prev: 87.6, unit: '' },
+];
+const FF_ROWS = [
+  { title: 'Unemployment Rate', country: 'GBP', date: new Date(tUp).toISOString(), impact: 'High', forecast: '4.6%', previous: '4.6%' },
+  { title: 'Bank Holiday', country: 'JPY', date: new Date(tUp).toISOString(), impact: 'Holiday', forecast: '', previous: '' },
+];
+const E2E_RSS = () => `<?xml version="1.0"?><rss><channel>
+  <item><title><![CDATA[Gold steadies as the dollar slips &amp; yields ease]]></title><link>https://example.test/gold</link><pubDate>${new Date(Date.now() - 300_000).toUTCString()}</pubDate></item>
+  <item><title>EUR/USD rises after ECB comments</title><link>https://example.test/eur</link><pubDate>${new Date(Date.now() - 900_000).toUTCString()}</pubDate></item>
+  <item><title>Bitcoin climbs past record</title><link>https://example.test/btc-copy</link><pubDate>${new Date(Date.now() - 700_000).toUTCString()}</pubDate></item>
+  <item><title>Item with no date</title><link>https://example.test/nodate</link></item>
+</channel></rss>`;
 
 const dist = path.join(ROOT, 'dist');
 const server = createAppServer({
   handle: createApi({
     db, adminEmails: [ADMIN], secureCookies: false, googleClientId: GOOGLE_CLIENT, fetchImpl: googleFetch,
-    market: { apiKey: 'e2e-eodhd-key', pythKey: 'e2e-pyth-key', fetchImpl: marketFetch, cachePrefix: MARKET_CACHE },
+    market: {
+      apiKey: 'e2e-eodhd-key', pythKey: 'e2e-pyth-key', finnhubKey: 'e2e-finnhub-key', fetchImpl: marketFetch, cachePrefix: MARKET_CACHE,
+      feeds: [{ url: 'https://feeds.e2e.test/rss', source: 'E2E Feed', hint: 'forex' }],
+    },
   }),
   distDir: existsSync(path.join(dist, 'index.html')) ? dist : null,
 });
@@ -364,6 +399,47 @@ try {
     await m('POST', 'entities/Trade', { symbol: 'EURUSD', status: 'closed', pnl: 120, entry_date: new Date().toISOString(), exit_date: new Date().toISOString() });
     r = await m('GET', 'market/briefing');
     check('briefing: personalised to watchlist and trades', r.body.personalized === true && r.body.focus.includes('BTCUSD') && r.body.focus.includes('EURUSD') && /1 closed trade/.test(r.body.text), JSON.stringify(r.body.focus));
+
+    console.log('economic calendar and news');
+    check('calendar: signed out refused', (await client()('GET', 'market/calendar')).status === 401);
+    r = await m('GET', 'market/calendar');
+    const cpi = r.body?.events?.find((e) => e.title === 'CPI y/y');
+    check('calendar: served from Finnhub with actual values', r.status === 200 && r.body.source === 'Finnhub' && r.body.hasActuals === true, JSON.stringify(r.body).slice(0, 200));
+    check('calendar: event normalised (currency, flag, impact, A/F/P)', cpi?.currency === 'USD' && cpi.country === 'US' && cpi.impact === 'high' && cpi.actual === '3.1%' && cpi.forecast === '3%' && cpi.previous === '2.9%', JSON.stringify(cpi));
+    check('calendar: low-impact events kept for the filter', r.body.events.some((e) => e.currency === 'JPY' && e.impact === 'low'));
+    check('calendar: euro-area country mapped to EUR', r.body.events.some((e) => e.title === 'German Ifo Business Climate' && e.currency === 'EUR' && e.country === 'DE' && e.actual === null && e.forecast === '88.5'));
+    check('calendar: refreshes every 2 minutes around a release', r.body.refreshSeconds === 120, r.body.refreshSeconds);
+
+    r = await m('GET', 'market/news');
+    const items = r.body?.items || [];
+    const gold = items.find((h) => h.url === 'https://example.test/gold');
+    check('news: RSS and Finnhub headlines served', r.status === 200 && r.body.sources.includes('Finnhub') && r.body.sources.includes('E2E Feed'), JSON.stringify(r.body?.sources));
+    check('news: entities decoded, tagged with gold and USD', gold?.title === 'Gold steadies as the dollar slips & yields ease' && gold.tags.symbols.includes('XAUUSD') && gold.tags.currencies.includes('USD'), JSON.stringify(gold));
+    check('news: FX pair tagged', items.find((h) => h.url === 'https://example.test/eur')?.tags.symbols.includes('EURUSD'));
+    check('news: company news tagged with its stock', items.find((h) => h.url === 'https://example.test/nv')?.tags.symbols.includes('NVDA'));
+    check('news: same story from two sources shown once', items.filter((h) => h.title === 'Bitcoin climbs past record').length === 1);
+    check('news: items without a date dropped', !items.some((h) => h.url === 'https://example.test/nodate'));
+    check('news: newest first', items.every((h, i) => i === 0 || Date.parse(items[i - 1].publishedAt) >= Date.parse(h.publishedAt)));
+
+    r = await m('GET', 'market/briefing?tz=UTC');
+    check('briefing: mentions today\'s high-impact events', /Today's calendar/.test(r.body.text) && /came in at 3\.1% vs 3% forecast \(beat\)/.test(r.body.text) && /Fed Chair Powell Speaks at \d\d:\d\d/.test(r.body.text), r.body.text);
+
+    const { createNews } = await import('../server/news.js');
+    const ffOnly = createNews({
+      db, finnhubKey: 'no-calendar-plan', cachePrefix: `${MARKET_CACHE}ff:`, feeds: [],
+      fetchImpl: async (url) => { const h = new URL(url).host; return h === 'finnhub.io' ? reply(403, { error: 'You don\'t have access to this resource.' }) : h === 'nfs.faireconomy.media' ? reply(200, FF_ROWS) : reply(404, {}); },
+    });
+    const ff = await ffOnly.calendar();
+    check('calendar: Forex Factory when the Finnhub plan has no calendar', ff.source === 'Forex Factory' && ff.hasActuals === false && /Finnhub plan/.test(ff.note || '')
+      && ff.events.some((e) => e.currency === 'GBP' && e.country === 'GB' && e.impact === 'high' && e.forecast === '4.6%' && e.actual === null)
+      && ff.events.some((e) => e.impact === 'holiday'), JSON.stringify(ff).slice(0, 300));
+
+    await db(`insert into market_cache (key, data) values ($1, $2)`, [`${MARKET_CACHE}down:news:calendar:v1`, JSON.stringify({ source: 'Forex Factory', fetchedAt: Date.now() - 3 * 3600_000, events: [{ id: 'x', time: new Date(tUp).toISOString(), currency: 'USD', country: 'US', title: 'Saved event', impact: 'high', actual: null, forecast: null, previous: null, source: 'Forex Factory' }] })]);
+    const down = createNews({ db, cachePrefix: `${MARKET_CACHE}down:`, feeds: [{ url: 'https://feeds.e2e.test/down', source: 'Down', hint: null }], fetchImpl: async () => { throw new Error('network down'); } });
+    const dc = await down.calendar();
+    check('calendar: provider down, last saved events shown as delayed', dc.events.length === 1 && dc.stale === true && /network down/.test(dc.error || ''), JSON.stringify(dc).slice(0, 200));
+    const dn = await down.headlines();
+    check('news: provider down, no crash and the error is reported', dn.items.length === 0 && /network down/.test(dn.error || ''));
 
     // The EODHD budget: with 18 of 20 daily calls used, nothing more is spent.
     const { createEodhd } = await import('../server/eodhd.js');

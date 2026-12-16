@@ -42,8 +42,16 @@ export async function searchInstruments(q) {
   return (await getJSON(`/api/market/search?q=${encodeURIComponent(q)}`)).results || [];
 }
 
-/** The server's briefing (Claude, or its fact template). */
-export const fetchBriefing = () => getJSON('/api/market/briefing');
+const viewerTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+
+/** The server's briefing (Claude, or its fact template). Event times in it are in the viewer's time zone. */
+export const fetchBriefing = () => getJSON(`/api/market/briefing?tz=${encodeURIComponent(viewerTz())}`);
+
+/** Economic calendar: { source, hasActuals, updatedAt, stale, refreshSeconds, error, note, events }. Needs the server. */
+export const fetchCalendar = () => getJSON('/api/market/calendar');
+
+/** Market headlines, tagged: { sources, updatedAt, stale, error, items: [{ id, title, url, source, publishedAt, tags }] }. */
+export const fetchNews = () => getJSON('/api/market/news');
 
 /** The same briefing built in the browser from data already on screen (demo mode, or the server is unreachable). */
 export function localBriefing({ rows, quotes, watched = [] }) {

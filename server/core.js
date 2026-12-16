@@ -13,6 +13,7 @@ import { promisify } from 'node:util';
 import TABLES from './tables.js';
 import { createMarket } from './market.js';
 import { createBriefing } from './briefing.js';
+import { createNews } from './news.js';
 import { verifyGoogleIdToken } from './google.js';
 
 const scrypt = promisify(scryptCb);
@@ -63,7 +64,11 @@ function parseCookies(header = '') {
 export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch }) {
   const market = marketOptions?.market
     || (marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null);
-  const briefing = market ? createBriefing({ db, market, ai }) : null;
+  // Calendar and news need no key of their own (free sources), so they exist even without price keys.
+  const news = marketOptions?.news || createNews({
+    db, finnhubKey: marketOptions?.finnhubKey || null, fetchImpl: marketOptions?.fetchImpl, cachePrefix: marketOptions?.cachePrefix, feeds: marketOptions?.feeds,
+  });
+  const briefing = market ? createBriefing({ db, market, ai, news }) : null;
   const admins = new Set(adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
   const columnCache = new Map();
 
@@ -482,6 +487,12 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         const rows = await db(`select email, full_name, username, profile_picture from app_user where email = any($1)`, [emails]);
         return { status: 200, body: Object.fromEntries(rows.map((r) => [r.email, { full_name: r.full_name || r.username || r.email.split('@')[0], username: r.username || r.email.split('@')[0], profile_picture: r.profile_picture }])) };
       }
+      if (seg[0] === 'market' && ['calendar', 'news'].includes(seg[1]) && method === 'GET') {
+        // Economic calendar and headlines (server/news.js). Signed-in users only, like prices.
+        const user = await currentUser(headers);
+        if (!user) fail(401, 'Not signed in.');
+        return { status: 200, body: seg[1] === 'calendar' ? await news.calendar() : await news.headlines() };
+      }
       if (seg[0] === 'market' && ['quotes', 'history', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {
         // Real prices (server/market.js). Signed-in users only, so nobody else spends the API keys' quota.
         const user = await currentUser(headers);
@@ -492,7 +503,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         if (seg[1] === 'quotes') return { status: 200, body: await market.quotes(symbols) };
         if (seg[1] === 'history') return { status: 200, body: await market.history(symbols) };
         if (seg[1] === 'search') return { status: 200, body: await market.search(String(query.q || '')) };
-        return { status: 200, body: await briefing(user) };
+        return { status: 200, body: await briefing(user, { tz: String(query.tz || '').slice(0, 64) || null }) };
       }
       if (seg[0] === 'health') return { status: 200, body: { ok: true } };
       fail(404, 'Not found');

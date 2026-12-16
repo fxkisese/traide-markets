@@ -10,7 +10,9 @@ import { useLivePrices, useMarketStatus } from '../components/market/useLivePric
 import { priceStore } from '../components/market/priceEngine';
 import { computeCompliance } from '../components/compliance/complianceEngine';
 import { ASSET_CLASSES } from '../lib/instruments';
-import { normalizeTrades, summarize, equitySeries, equityInRange, portfolio, RANGES } from '../lib/journalStats';
+import { normalizeTrades, summarize, equitySeries, equityInRange, portfolio, mostTraded, RANGES } from '../lib/journalStats';
+import EconomicCalendar from '../components/market/EconomicCalendar';
+import NewsFeed from '../components/market/NewsFeed';
 import { searchInstruments, fetchBriefing, localBriefing } from '../api/market';
 import MarketSessionsClock from '../components/market/MarketSessionsClock';
 import { cn, fmtKES, fmtNum, fmtPct, fmtDate, usd } from '../lib/utils';
@@ -81,6 +83,8 @@ export default function Home() {
     return out;
   }, [watchItems, nseWatch]);
   const watchKey = watchlist.map((w) => w.symbol).join(',');
+  // News is ranked by what the user watches and the instruments they trade most.
+  const newsSymbols = useMemo(() => [...watchlist.map((w) => w.symbol), ...mostTraded(rows, 5).map((t) => t.symbol)], [watchKey, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { priceStore.setWatchSymbols(watchlist.map((w) => w.symbol)); }, [watchKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const streak = (() => {
@@ -164,6 +168,11 @@ export default function Home() {
       <div className="grid gap-5 xl:grid-cols-3">
         <EquityCard series={series} hasTrades={hasTrades} />
         <BriefingCard rows={rows} quotes={quotes} watched={watchlist.map((w) => w.symbol)} simulated={simulated} journalKey={journalKey} enabled={!!user} />
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-3">
+        <EconomicCalendar className="xl:col-span-2" enabled={!!user && !simulated} />
+        <NewsFeed symbols={newsSymbols} enabled={!!user && !simulated} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
