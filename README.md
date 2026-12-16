@@ -31,8 +31,12 @@ Needs Node 20.12 or newer and a Postgres database (a free Neon project works). T
 | `DATABASE_URL` | yes | Postgres connection string. Keep it secret. |
 | `ADMIN_EMAILS` | recommended | Comma-separated emails that get the admin role on sign-up or sign-in. |
 | `EODHD_API_KEY` | for prices | eodhd.com API token: Nairobi stocks, USD/KES, VIX and the daily candles behind every chart. |
-| `PYTH_API_KEY` | optional | Pyth Pro key: real-time prices for the symbols the key is entitled to (now EUR/USD, USD/JPY, gold, BTC, ETH). Feeds it refuses fall back to EODHD. See `server/pyth.js`. |
-| `MARKET_LIVE_SECONDS`, `MARKET_HISTORY_SECONDS` | no | How often the server fetches prices (defaults suit the free plan). |
+| `PYTH_API_KEY` | optional | Pyth Pro key: real-time prices for every feed the key is entitled to (entitlements are probed and cached, so feeds light up on their own after a plan upgrade). Feeds it refuses fall back to EODHD. See `server/pyth.js`. |
+| `GOOGLE_CLIENT_ID` | optional | OAuth 2.0 **Web** client ID from Google Cloud Console. Turns on "Sign in with Google" (web only; hidden in the store apps). No client secret is needed. |
+| `MARKET_LIVE_SECONDS` | no | Paid EODHD plans only: seconds between live fetches (default 60). The free plan is paced from its daily call counter. |
+| `ANTHROPIC_API_KEY` | optional | Claude API key for the dashboard briefing. Without it (or the gateway below) a fact template is used. |
+| `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN` | optional | Alternative to `ANTHROPIC_API_KEY`: Claude through the Neon AI gateway. |
+| `BRIEFING_MODEL` | no | Claude model for the briefing (default `claude-opus-5-5`). |
 | `PORT`, `HOST` | no | Where `npm start` listens (default `8787`, `0.0.0.0`). |
 | `USE_HTTPS` | no | Default `true` in production: Secure cookies and HSTS. Set `false` only while testing over plain http. |
 | `SEED_PASSWORD` | no | Password for the account `npm run seed -- --create` makes. |
@@ -147,7 +151,7 @@ It opens full screen with its own icon. The service worker only caches the app's
 - Every deploy updates the apps straight away, with no store re-submission.
 - The phone needs internet access to use the app.
 
-The app ID is `com.traidemarkets.app` on both stores. It can't change after the first upload. If the site moves to your own domain, change `server.url` and run `npm run app:sync`.
+The app ID is `com.traidemarkets.app` on both stores. It can't change after the first upload. The apps load the live site, https://www.traidemarkets.trade (`server.url` in `capacitor.config.json`). If the domain changes, update it there and run `npm run app:sync`.
 
 | Command | What it does |
 | --- | --- |

@@ -369,6 +369,8 @@ body { -webkit-tap-highlight-color: transparent; }
 .login-submit-arrow { transition: transform .2s ease; }
 .login-submit:hover .login-submit-arrow { transform: translateX(3px); }
 .login-switch { text-align: center; font-size: 13.5px; color: #8d9692; }
+.login-or { display: flex; align-items: center; gap: 12px; margin: -4px 0; font-size: 12px; color: #5d6763; text-transform: uppercase; letter-spacing: .08em; }
+.login-or::before, .login-or::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, .08); }
 .login-switch button { color: #4ade80; font-weight: 600; }
 .login-switch button:hover { text-decoration: underline; }
 .login-foot { display: flex; justify-content: center; gap: 8px; margin-top: 16px; font-size: 12px; color: #5d6763; }

@@ -3,8 +3,8 @@
   "appName": "Traide Markets",
   "webDir": "dist",
   "server": {
-    "url": "https://traide-markets.vercel.app",
-    "allowNavigation": ["traide-markets.vercel.app"],
+    "url": "https://www.traidemarkets.trade",
+    "allowNavigation": ["www.traidemarkets.trade", "traidemarkets.trade", "traide-markets.vercel.app"],
     "cleartext": false
   },
   "ios": {

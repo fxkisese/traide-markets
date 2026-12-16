@@ -14,6 +14,7 @@ import { useToast } from '../components/ui/toast';
 import { DEFAULT_FEE_RATE } from '../components/nse/nseData';
 import { cn, fmtKES, groupBy, sum, avg, downloadFile, usd, localDateISO } from '../lib/utils';
 import { useTheme } from '../lib/theme';
+import GoogleButton, { useGoogleClientId } from '../components/login/GoogleButton';
 
 const THEME_OPTIONS = [
   { value: 'light', label: 'Light', icon: Sun, preview: { bg: '#f6f7f8', card: '#ffffff', line: '#171717', muted: '#d4d4d4' } },
@@ -96,20 +97,28 @@ function ResetToDemo({ user }) {
 
 /** "Delete my account": required by the App Store and Google Play for apps with sign-up. */
 function DeleteAccount() {
+  const { user } = useAuth();
+  const googleId = useGoogleClientId();
+  // Accounts created with Google have no password: they confirm with a fresh Google sign-in instead.
+  const viaGoogle = user?.has_password === false;
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const close = () => { if (busy) return; setOpen(false); setPassword(''); setTyped(''); setError(''); };
-  const ready = password && typed.trim().toUpperCase() === 'DELETE' && !busy;
-  const run = async (e) => {
+  const confirmed = typed.trim().toUpperCase() === 'DELETE';
+  const ready = !viaGoogle && password && confirmed && !busy;
+  const run = async (e, googleCredential) => {
     e?.preventDefault();
-    if (!ready) return;
+    if (googleCredential ? !confirmed || busy : !ready) {
+      if (googleCredential) setError('Type DELETE first, then confirm with Google.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await base44.auth.deleteAccount(password);
+      await base44.auth.deleteAccount(googleCredential ? undefined : password, { googleCredential });
     } catch (err) {
       setBusy(false);
       setError(err.message);
@@ -120,14 +129,22 @@ function DeleteAccount() {
       <Button variant="danger" className="w-full" icon={Trash2} onClick={() => setOpen(true)}>Delete my account</Button>
       <Dialog open={open} onClose={close} icon={Trash2} title="Delete your account?"
         subtitle="This cannot be undone."
-        footer={<><Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button><Button variant="danger" onClick={run} disabled={!ready}>{busy ? 'Deleting…' : 'Delete forever'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button>{!viaGoogle && <Button variant="danger" onClick={run} disabled={!ready}>{busy ? 'Deleting…' : 'Delete forever'}</Button>}</>}>
         <form className="space-y-4" onSubmit={run}>
           <p className="text-sm text-slate-300">
             Your account and everything in it are removed right away: trades, accounts, notes, watchlists, learning progress, settings,
             and your community posts, comments and likes. Download an export first if you want a copy.
           </p>
-          <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          {!viaGoogle && <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
           <Field label="Type DELETE to confirm"><Input value={typed} autoCapitalize="characters" autoCorrect="off" onChange={(e) => setTyped(e.target.value)} /></Field>
+          {viaGoogle && (googleId ? (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-400">Then confirm it is you with the Google account you sign in with. Your account is deleted as soon as you do.</p>
+              {busy ? <p className="text-sm text-slate-300">Deleting…</p> : <GoogleButton clientId={googleId} text="continue_with" onCredential={(c) => run(null, c)} onError={setError} />}
+            </div>
+          ) : (
+            <p className="text-sm text-amber-500">This account signs in with Google, which is not available here. Open Traide Markets in a web browser to delete it.</p>
+          ))}
           {error && <p className="text-sm text-rose-500">{error}</p>}
         </form>
       </Dialog>

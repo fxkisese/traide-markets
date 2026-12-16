@@ -1,3 +1,5 @@
+import { INSTRUMENTS } from '../../lib/instruments.js';
+
 /**
  * NSE reference universe. Prices and fundamentals are ILLUSTRATIVE reference
  * values used to seed the simulator — not live quotes. Plug a licensed NSE data
@@ -43,20 +45,16 @@ export const SECTOR_COLORS = {
   'Commercial & Services': '#ec4899',
 };
 
-/** Global symbols for the generic (non-NSE) trading journal and cross-asset panels. */
-export const GLOBAL_SYMBOLS = [
-  { ticker: 'USDKES', name: 'US Dollar / Kenyan Shilling', asset: 'forex', price: 129.2, dp: 2, vol: 0.0006 },
-  { ticker: 'EURUSD', name: 'Euro / US Dollar', asset: 'forex', price: 1.0865, dp: 5, vol: 0.0009 },
-  { ticker: 'GBPUSD', name: 'British Pound / US Dollar', asset: 'forex', price: 1.2712, dp: 5, vol: 0.001 },
-  { ticker: 'USDJPY', name: 'US Dollar / Japanese Yen', asset: 'forex', price: 151.4, dp: 3, vol: 0.001 },
-  { ticker: 'XAUUSD', name: 'Gold Spot', asset: 'commodities', price: 2650, dp: 2, vol: 0.0016 },
-  { ticker: 'BRENT', name: 'Brent Crude', asset: 'commodities', price: 74.2, dp: 2, vol: 0.002 },
-  { ticker: 'US500', name: 'S&P 500 Index', asset: 'indices', price: 5940, dp: 1, vol: 0.0012 },
-  { ticker: 'NAS100', name: 'Nasdaq 100 Index', asset: 'indices', price: 20750, dp: 1, vol: 0.0016 },
-  { ticker: 'BTCUSD', name: 'Bitcoin', asset: 'crypto', price: 91000, dp: 0, vol: 0.004 },
-  { ticker: 'ETHUSD', name: 'Ethereum', asset: 'crypto', price: 3150, dp: 1, vol: 0.005 },
-  { ticker: 'VIX', name: 'Volatility Index', asset: 'indices', price: 15.8, dp: 2, vol: 0.012 },
-];
+/**
+ * Global instruments (indices, stocks, forex, commodities, crypto), from the shared list in
+ * src/lib/instruments.js. `price` and `vol` only seed the demo-mode simulator.
+ */
+const SIM_VOL = { forex: 0.0009, indices: 0.0012, stocks: 0.0018, commodities: 0.0018, crypto: 0.004 };
+const SIM_VOL_OVERRIDE = { USDKES: 0.0006, VIX: 0.012, BRENT: 0.002, WTI: 0.002, NATGAS: 0.003, ETHUSD: 0.005 };
+export const GLOBAL_SYMBOLS = INSTRUMENTS.map((i) => ({
+  ticker: i.symbol, name: i.name, label: i.label, asset: i.cls, market: i.market, price: i.ref, dp: i.dp,
+  vol: SIM_VOL_OVERRIDE[i.symbol] ?? SIM_VOL[i.cls] ?? 0.001,
+}));
 export const GLOBAL_MAP = Object.fromEntries(GLOBAL_SYMBOLS.map((s) => [s.ticker, s]));
 
 export const NSE_INDICES = [

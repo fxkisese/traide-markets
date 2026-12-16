@@ -19,7 +19,9 @@ const handle = createApi({
   db: queryFn(pool),
   adminEmails: (process.env.ADMIN_EMAILS || '').split(','),
   secureCookies: https,
-  market: { apiKey: process.env.EODHD_API_KEY, pythKey: process.env.PYTH_API_KEY, liveSeconds: process.env.MARKET_LIVE_SECONDS, historySeconds: process.env.MARKET_HISTORY_SECONDS },
+  googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+  market: { apiKey: process.env.EODHD_API_KEY, pythKey: process.env.PYTH_API_KEY, liveSeconds: process.env.MARKET_LIVE_SECONDS },
+  ai: { anthropicKey: process.env.ANTHROPIC_API_KEY || null, gatewayUrl: process.env.NEON_AI_GATEWAY_BASE_URL || null, gatewayToken: process.env.NEON_AI_GATEWAY_TOKEN || null, model: process.env.BRIEFING_MODEL || null },
 });
 
 const server = createAppServer({ handle, distDir: dev ? null : path.join(ROOT, 'dist'), https });
@@ -29,6 +31,7 @@ server.listen(port, host, () => {
   console.log(dev ? `API on http://localhost:${port} (open the app at http://localhost:5173)` : `Traide Markets on http://${host}:${port}`);
   if (!process.env.ADMIN_EMAILS) console.log('Note: ADMIN_EMAILS is not set, so nobody gets the admin role.');
   if (!process.env.EODHD_API_KEY) console.log('Note: EODHD_API_KEY is not set, so Nairobi prices and daily charts are unavailable.');
+  if (!process.env.GOOGLE_CLIENT_ID) console.log('Note: GOOGLE_CLIENT_ID is not set, so the Sign in with Google button is hidden.');
   if (!process.env.PYTH_API_KEY) console.log('Note: PYTH_API_KEY is not set, so FX, gold and crypto prices are delayed (EODHD) instead of real-time.');
 });
 

@@ -127,7 +127,7 @@ export default function Journal() {
           </div>
           <Select className="h-8 w-auto py-0 text-xs" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} options={[{ value: 'all', label: 'All status' }, 'open', 'closed']} />
           <Select className="h-8 w-auto py-0 text-xs" value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })} options={[{ value: 'all', label: 'All outcomes' }, { value: 'win', label: 'Winners' }, { value: 'loss', label: 'Losers' }]} />
-          <Select className="h-8 w-auto py-0 text-xs" value={f.asset} onChange={(e) => setF({ ...f, asset: e.target.value })} options={[{ value: 'all', label: 'All assets' }, 'forex', 'indices', 'crypto', 'commodities']} />
+          <Select className="h-8 w-auto py-0 text-xs" value={f.asset} onChange={(e) => setF({ ...f, asset: e.target.value })} options={[{ value: 'all', label: 'All assets' }, 'forex', 'indices', 'stocks', 'crypto', 'commodities']} />
           <Select className="h-8 w-auto py-0 text-xs" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })} options={[{ value: 'all', label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} />
           <Tabs size="sm" value={view} onChange={setView} tabs={[{ value: 'table', label: '', icon: LayoutList }, { value: 'cards', label: '', icon: LayoutGrid }]} />
         </div>

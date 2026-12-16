@@ -2,11 +2,12 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { base44, getProfiles } from '../api/base44Client';
 import { useToast } from '../components/ui/toast';
 
-export function useEntityList(name, { sort = '-created_date', filter, limit, enabled = true } = {}) {
+export function useEntityList(name, { sort = '-created_date', filter, limit, enabled = true, refetchInterval } = {}) {
   return useQuery({
     queryKey: ['entity', name, sort, filter ? JSON.stringify(filter) : null, limit],
     queryFn: () => (filter ? base44.entities[name].filter(filter, sort, limit) : base44.entities[name].list(sort, limit)),
     enabled,
+    refetchInterval,
   });
 }
 

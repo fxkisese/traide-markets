@@ -12,6 +12,8 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'no
 import { promisify } from 'node:util';
 import TABLES from './tables.js';
 import { createMarket } from './market.js';
+import { createBriefing } from './briefing.js';
+import { verifyGoogleIdToken } from './google.js';
 
 const scrypt = promisify(scryptCb);
 const COOKIE = 'traide_session';
@@ -23,7 +25,8 @@ const MAX_LIMIT = 1000;
 const MAX_BULK = 500;
 const SYSTEM = new Set(['id', 'created_date', 'updated_date', 'created_by', 'extra']);
 const PROFILE_COLUMNS = ['full_name', 'username', 'bio', 'profile_picture'];
-const PROTECTED_PROFILE = new Set(['id', 'email', 'role', 'password', 'password_hash', 'created_date', 'updated_date', 'failed_logins', 'locked_until', 'settings']);
+const PROTECTED_PROFILE = new Set(['id', 'email', 'role', 'password', 'password_hash', 'google_sub', 'has_password', 'google', 'created_date', 'updated_date', 'failed_logins', 'locked_until', 'settings']);
+const GOOGLE_RECENT_S = 10 * 60; // deleting an account with Google needs a sign-in from the last 10 minutes
 // Fields a non-admin may not set to someone else's email.
 const IDENTITY_FIELD = { SocialNotification: 'actor_email', Follow: 'follower_email', Report: 'reporter_email', SocialRoom: 'creator_email' };
 // Counters any signed-in user may change on open rows they do not own (likes, comments, views...).
@@ -31,9 +34,9 @@ const COUNTER = /^[a-z_]+_count$/;
 const ADMIN_WRITE_ONLY = new Set(['SocialRoom', 'ResearchSource']);
 
 export class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
-const fail = (status, message) => { throw new HttpError(status, message); };
+const fail = (status, message, code) => { throw new HttpError(status, message, code); };
 const ident = (s) => `"${s.replace(/"/g, '""')}"`;
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const isEmail = (s) => typeof s === 'string' && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
@@ -57,8 +60,10 @@ function parseCookies(header = '') {
   return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k, v]) => k && v).map(([k, v]) => [k, decodeURIComponent(v)]));
 }
 
-export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions }) {
-  const market = marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null;
+export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch }) {
+  const market = marketOptions?.market
+    || (marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null);
+  const briefing = market ? createBriefing({ db, market, ai }) : null;
   const admins = new Set(adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
   const columnCache = new Map();
 
@@ -81,7 +86,10 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     ...(u.settings || {}),
     id: u.id, email: u.email, role: u.role, full_name: u.full_name, username: u.username,
     bio: u.bio, profile_picture: u.profile_picture, created_date: u.created_date,
+    has_password: !!u.password_hash, google: !!u.google_sub,
   });
+
+  const google = (credential) => verifyGoogleIdToken(credential, { clientId: googleClientId, fetchImpl }).catch((e) => fail(401, e.message));
 
   async function startSession(user, remember = true) {
     const token = randomBytes(32).toString('base64url');
@@ -120,6 +128,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     const [user] = await db(`select * from app_user where email = $1`, [email]);
     if (!user) { await checkPassword(password, await DUMMY_HASH); fail(401, 'Wrong email or password.'); }
     if (user.locked_until && new Date(user.locked_until) > new Date()) fail(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
+    if (!user.password_hash) fail(401, 'This account uses Google sign-in. Use the Google button below.');
     if (!(await checkPassword(password, user.password_hash))) {
       await db(
         `update app_user set failed_logins = failed_logins + 1,
@@ -137,6 +146,48 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     const token = parseCookies(headers.cookie)[COOKIE];
     if (token) await db(`delete from app_session where token_hash = $1`, [sha256(token)]);
     return { status: 200, headers: { 'Set-Cookie': cookie('', 0) }, body: { ok: true } };
+  }
+
+  /**
+   * Sign in with Google. Matches the account on Google's permanent ID. Failing that, if an account with
+   * the same email exists, links Google to it, but only with that account's password: sign-up does not
+   * verify emails, so someone else could have registered this address first (account pre-hijacking).
+   * Failing both, creates a new account with no password.
+   */
+  async function googleSignIn(body) {
+    const g = await google(body?.credential);
+    const email = String(g.email).trim().toLowerCase();
+    if (!isEmail(email)) fail(400, 'Your Google account has no usable email address.');
+    let [user] = await db(`select * from app_user where google_sub = $1`, [g.sub]);
+    if (!user) {
+      const [byEmail] = await db(`select * from app_user where email = $1`, [email]);
+      if (byEmail?.google_sub) fail(409, 'This email is already linked to a different Google account.');
+      if (byEmail) {
+        if (byEmail.locked_until && new Date(byEmail.locked_until) > new Date()) fail(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
+        const password = String(body?.password || '').slice(0, 200);
+        if (!password) fail(409, `You already have an account with ${email}. Enter its password once to link Google to it.`, 'link_password');
+        if (!(await checkPassword(password, byEmail.password_hash))) {
+          await db(
+            `update app_user set failed_logins = failed_logins + 1,
+               locked_until = case when failed_logins + 1 >= ${MAX_FAILED} then now() + interval '${LOCK_MINUTES} minutes' else null end
+             where id = $1`, [byEmail.id]);
+          fail(401, 'That password is not right.', 'link_password');
+        }
+        [user] = await db(`update app_user set google_sub = $2 where id = $1 and google_sub is null returning *`, [byEmail.id, g.sub]);
+        if (!user) fail(409, 'This email is already linked to a different Google account.');
+      }
+    }
+    if (!user) {
+      const full_name = String(g.name || '').trim().slice(0, 120) || null;
+      const picture = /^https:\/\/[^\s]+$/.test(g.picture || '') ? g.picture.slice(0, 2000) : null;
+      [user] = await db(
+        `insert into app_user (email, password_hash, full_name, role, google_sub, profile_picture) values ($1, null, $2, $3, $4, $5)
+         on conflict do nothing returning *`, [email, full_name, admins.has(email) ? 'admin' : 'user', g.sub, picture]);
+      if (!user) fail(409, 'That account was just created. Try again.');
+    }
+    const role = admins.has(user.email) ? 'admin' : user.role;
+    const [fresh] = await db(`update app_user set failed_logins = 0, locked_until = null, role = $2 where id = $1 returning *`, [user.id, role]);
+    return { status: 200, headers: { 'Set-Cookie': await startSession(fresh, body?.remember !== false) }, body: publicUser(fresh) };
   }
 
   async function updateMe(user, patch) {
@@ -169,8 +220,14 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
   async function deleteAccount(user, body) {
     const password = String(body?.password || '').slice(0, 200);
     if (body?.confirm !== 'DELETE') fail(400, 'Type DELETE to confirm.');
-    if (user.locked_until && new Date(user.locked_until) > new Date()) fail(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
-    if (!password || !(await checkPassword(password, user.password_hash))) {
+    if (body?.google_credential) {
+      // Confirm with Google instead of a password (accounts created with Google have none).
+      const g = await google(body.google_credential);
+      if (!user.google_sub || g.sub !== user.google_sub) fail(403, 'That is not the Google account linked to this account.');
+      if (!(g.iat > Date.now() / 1000 - GOOGLE_RECENT_S)) fail(403, 'Confirm with Google again.');
+    } else if (user.locked_until && new Date(user.locked_until) > new Date()) {
+      fail(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
+    } else if (!password || !(await checkPassword(password, user.password_hash))) {
       // Same counter as sign-in, so a stolen session cannot guess the password here.
       await db(
         `update app_user set failed_logins = failed_logins + 1,
@@ -377,6 +434,8 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
       if (seg[0] === 'auth') {
         if (seg[1] === 'signup' && method === 'POST') return await signup(body);
         if (seg[1] === 'login' && method === 'POST') return await login(body);
+        if (seg[1] === 'google' && method === 'POST') return await googleSignIn(body);
+        if (seg[1] === 'providers' && method === 'GET') return { status: 200, body: { google: googleClientId || null } };
         if (seg[1] === 'logout' && method === 'POST') return await logout(headers);
         if (seg[1] === 'delete' && method === 'POST') {
           const user = await currentUser(headers);
@@ -423,19 +482,25 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         const rows = await db(`select email, full_name, username, profile_picture from app_user where email = any($1)`, [emails]);
         return { status: 200, body: Object.fromEntries(rows.map((r) => [r.email, { full_name: r.full_name || r.username || r.email.split('@')[0], username: r.username || r.email.split('@')[0], profile_picture: r.profile_picture }])) };
       }
-      if (seg[0] === 'market' && (seg[1] === 'quotes' || seg[1] === 'history') && method === 'GET') {
-        // Real prices (server/market.js). Signed-in users only, so nobody else spends the API key's quota.
+      if (seg[0] === 'market' && ['quotes', 'history', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {
+        // Real prices (server/market.js). Signed-in users only, so nobody else spends the API keys' quota.
         const user = await currentUser(headers);
         if (!user) fail(401, 'Not signed in.');
         if (!market) fail(503, 'Market data is not set up. Add PYTH_API_KEY and/or EODHD_API_KEY to the server environment.');
-        return { status: 200, body: seg[1] === 'quotes' ? await market.quotes() : await market.history() };
+        // Extra symbols (a watchlist) on top of the built-in instruments; unknown ones are ignored.
+        const symbols = String(query.symbols || '').split(',').map((s) => s.trim()).filter((s) => s && s.length <= 90).slice(0, 50);
+        if (seg[1] === 'quotes') return { status: 200, body: await market.quotes(symbols) };
+        if (seg[1] === 'history') return { status: 200, body: await market.history(symbols) };
+        if (seg[1] === 'search') return { status: 200, body: await market.search(String(query.q || '')) };
+        return { status: 200, body: await briefing(user) };
       }
       if (seg[0] === 'health') return { status: 200, body: { ok: true } };
       fail(404, 'Not found');
     } catch (e) {
-      if (e instanceof HttpError) return { status: e.status, body: { error: e.message } };
+      if (e instanceof HttpError) return { status: e.status, body: e.code ? { error: e.message, code: e.code } : { error: e.message } };
       // Postgres "bad value" errors (for example a date the database cannot read) are the caller's mistake.
       if (typeof e?.code === 'string' && e.code.startsWith('22')) return { status: 400, body: { error: `Invalid value: ${e.message}` } };
+      if (e?.code === '23505') return { status: 409, body: { error: 'That is already saved.', code: 'duplicate' } };
       console.error('[api]', e);
       return { status: 500, body: { error: 'Server error. Please try again.' } };
     }

@@ -7,11 +7,16 @@ import { setDarkChrome } from '../lib/platform';
 import LoginArt from '../components/login/LoginArt';
 import CandleField from '../components/login/CandleField';
 import { nseStatus, greeting } from '../components/login/marketStatus';
+import GoogleButton, { useGoogleClientId } from '../components/login/GoogleButton';
 
 const LAST_EMAIL = 'traide:last-email';
 const DOMAINS = ['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com', 'live.com', 'ymail.com', 'protonmail.com'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The email inside a Google ID token, for display only (the server checks the token itself). */
+const tokenEmail = (jwt) => {
+  try { return JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch { return ''; }
+};
 
 function editDistance(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -97,7 +102,9 @@ export default function Login() {
   const [shake, setShake] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const signup = mode === 'signup';
+  const [link, setLink] = useState(null); // { credential, email }: Google email matches an existing password account
+  const googleId = useGoogleClientId();
+  const signup = mode === 'signup' && !link;
   const suggestion = useMemo(() => suggestEmail(form.email.trim()), [form.email]);
   const pw = signup ? strength(form.password) : null;
   const energy = done ? 1 : Math.min(0.85, (form.email ? 0.25 : 0) + (form.password ? 0.2 + Math.min(form.password.length, 14) * 0.03 : 0));
@@ -136,6 +143,40 @@ export default function Login() {
     setError('');
     setShowPw(false);
   };
+  const cancelLink = () => { setLink(null); setError(''); setForm((f) => ({ ...f, password: '' })); };
+
+  const finish = async (user, email) => {
+    if (remember || signup) localStorage.setItem(LAST_EMAIL, email);
+    else localStorage.removeItem(LAST_EMAIL);
+    setDone(true);
+    chart.current?.react('rally');
+    if (!reduceMotion()) await sleep(700); // let the rally play before the app opens
+    qc.setQueryData(['me'], user);
+    qc.invalidateQueries();
+  };
+  const failed = (message) => {
+    setError(message);
+    setShake((n) => n + 1);
+    chart.current?.react('down');
+    setBusy(false);
+  };
+
+  const onGoogle = async (credential) => {
+    if (busy || done) return;
+    setError('');
+    setBusy(true);
+    try {
+      await finish(await base44.auth.google(credential, { remember }), tokenEmail(credential));
+    } catch (err) {
+      if (err.code === 'link_password') {
+        setLink({ credential, email: tokenEmail(credential) });
+        setForm((f) => ({ ...f, password: '' }));
+        setMode('signin');
+        setBusy(false);
+        setError('');
+      } else failed(err.message);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -143,27 +184,26 @@ export default function Login() {
     setError('');
     setBusy(true);
     try {
+      if (link) {
+        // The Google sign-in token is only valid for about an hour.
+        await finish(await base44.auth.google(link.credential, { remember, password: form.password }), link.email);
+        return;
+      }
       const email = form.email.trim();
       const user = signup
         ? await base44.auth.signup(email, form.password, form.full_name.trim())
         : await base44.auth.login(email, form.password, { remember });
-      if (remember || signup) localStorage.setItem(LAST_EMAIL, email);
-      else localStorage.removeItem(LAST_EMAIL);
-      setDone(true);
-      chart.current?.react('rally');
-      if (!reduceMotion()) await sleep(700); // let the rally play before the app opens
-      qc.setQueryData(['me'], user);
-      qc.invalidateQueries();
+      await finish(user, email);
     } catch (err) {
-      setError(err.message);
-      setShake((n) => n + 1);
-      chart.current?.react('down');
-      setBusy(false);
+      if (link && err.status === 401 && err.code !== 'link_password') cancelLink(); // token expired: start over
+      failed(err.message);
     }
   };
 
-  const title = signup ? 'Open your account' : `${greeting()}`;
-  const subtitle = signup ? 'Your journal, analytics and NSE watchlist in one place.' : 'Sign in to your trading desk.';
+  const title = link ? 'Link your Google account' : signup ? 'Open your account' : greeting();
+  const subtitle = link
+    ? 'You already have an account with this email. Enter its password once; after that, Google signs you straight in.'
+    : signup ? 'Your journal, analytics and NSE watchlist in one place.' : 'Sign in to your trading desk.';
 
   return (
     <div className="login-root">
@@ -195,7 +235,7 @@ export default function Login() {
                 <p className="login-subtitle">{subtitle}</p>
               </div>
 
-              <div key={mode} className="login-fields">
+              <div key={link ? 'link' : mode} className="login-fields">
                 {signup && (
                   <Field icon={User} label="Full name">
                     <input className="login-input" autoComplete="name" placeholder="Wanjiru Kamau" value={form.full_name} onChange={set('full_name')} />
@@ -205,7 +245,7 @@ export default function Login() {
                 <Field
                   icon={Mail}
                   label="Email address"
-                  hint={suggestion && (
+                  hint={!link && suggestion && (
                     <button type="button" className="login-suggest" onClick={() => setForm((f) => ({ ...f, email: suggestion }))}>
                       Did you mean <b>{suggestion}</b>?
                     </button>
@@ -213,7 +253,7 @@ export default function Login() {
                 >
                   <input
                     className="login-input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-                    placeholder="you@example.com" required value={form.email} onChange={set('email')}
+                    placeholder="you@example.com" required value={link ? link.email : form.email} onChange={set('email')} readOnly={!!link}
                   />
                 </Field>
 
@@ -256,13 +296,26 @@ export default function Login() {
               {error && <p role="alert" className="login-error"><AlertTriangle className="h-4 w-4 shrink-0" />{error}</p>}
 
               <button type="submit" className="login-submit" disabled={busy}>
-                {done ? 'Opening your desk…' : busy ? <><Loader2 className="h-4 w-4 animate-spin" />{signup ? 'Creating account…' : 'Signing in…'}</> : <>{signup ? 'Create account' : 'Sign in'}<ArrowRight className="login-submit-arrow h-4 w-4" /></>}
+                {done ? 'Opening your desk…' : busy ? <><Loader2 className="h-4 w-4 animate-spin" />{signup ? 'Creating account…' : 'Signing in…'}</> : <>{link ? 'Link Google and sign in' : signup ? 'Create account' : 'Sign in'}<ArrowRight className="login-submit-arrow h-4 w-4" /></>}
               </button>
 
-              <p className="login-switch">
-                {signup ? 'Already have an account?' : "Don't have an account yet?"}{' '}
-                <button type="button" onClick={switchMode}>{signup ? 'Sign in' : 'Sign up'}</button>
-              </p>
+              {!link && googleId && (
+                <>
+                  <div className="login-or"><span>or</span></div>
+                  <GoogleButton clientId={googleId} text={signup ? 'signup_with' : 'signin_with'} onCredential={onGoogle} onError={setError} />
+                </>
+              )}
+
+              {link ? (
+                <p className="login-switch">
+                  Not you? <button type="button" onClick={cancelLink}>Cancel</button>
+                </p>
+              ) : (
+                <p className="login-switch">
+                  {signup ? 'Already have an account?' : "Don't have an account yet?"}{' '}
+                  <button type="button" onClick={switchMode}>{signup ? 'Sign in' : 'Sign up'}</button>
+                </p>
+              )}
             </form>
           </div>
 
