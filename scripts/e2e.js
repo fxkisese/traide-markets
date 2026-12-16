@@ -151,6 +151,11 @@ const server = createAppServer({
       apiKey: 'e2e-eodhd-key', pythKey: 'e2e-pyth-key', finnhubKey: 'e2e-finnhub-key', fetchImpl: marketFetch, cachePrefix: MARKET_CACHE,
       feeds: [{ url: 'https://feeds.e2e.test/rss', source: 'E2E Feed', hint: 'forex' }],
     },
+    // Stands in for Claude: the route, the admin rule and the draft-only result are what is tested.
+    lessonDrafter: {
+      available: () => true,
+      draft: async ({ notes, track }) => ({ lesson: { title: 'E2E draft', track, status: 'draft', sections: [{ h: 'Notes', blocks: [{ type: 'text', text: notes }] }], quiz: [], sources: [] }, warnings: [], model: 'stub' }),
+    },
   }),
   distDir: existsSync(path.join(dist, 'index.html')) ? dist : null,
 });
@@ -265,6 +270,41 @@ try {
   check('rooms: admin can create', !!room?.id);
   if (room?.id) await adm('DELETE', `entities/SocialRoom/${room.id}`);
 
+  console.log('trading university content');
+  {
+    const slug = (n) => `e2e-${tag}-${n}`;
+    const lessonBody = (n, status) => ({ slug: slug(n), track: `e2e-${tag}`, title: `E2E lesson ${n}`, status, sort_order: n,
+      sections: [{ h: 'One', blocks: [{ type: 'text', text: 'Hello' }, { type: 'video', url: 'https://youtu.be/dQw4w9WgXcQ' }] }],
+      quiz: [{ q: 'Q?', options: ['a', 'b'], answer: 1, explanation: 'b' }], sources: [] });
+    check('lessons: user cannot create', (await b('POST', 'entities/Lesson', lessonBody(0, 'published'))).status === 403);
+    check('tracks: user cannot create', (await b('POST', 'entities/CourseTrack', { slug: slug('t'), title: 'x', status: 'published' })).status === 403);
+    const track = (await adm('POST', 'entities/CourseTrack', { slug: `e2e-${tag}`, title: 'E2E track', path: 'both', status: 'draft' })).body;
+    const pub = (await adm('POST', 'entities/Lesson', lessonBody(1, 'published'))).body;
+    const draft = (await adm('POST', 'entities/Lesson', lessonBody(2, 'draft'))).body;
+    check('lessons: admin creates draft and published', !!pub?.id && !!draft?.id && Array.isArray(pub.sections) && pub.sections[0].blocks[1].type === 'video');
+    const seen = (await b('GET', 'entities/Lesson?sort=sort_order')).body || [];
+    check('lessons: user sees published', seen.some((l) => l.id === pub?.id));
+    check('lessons: user never sees drafts in lists', !seen.some((l) => l.status !== 'published'));
+    check('lessons: user cannot filter for drafts', (await b('GET', `entities/Lesson?q=${encodeURIComponent(JSON.stringify({ status: 'draft' }))}`)).body?.length === 0);
+    check('lessons: user cannot open a draft by id', (await b('GET', `entities/Lesson/${draft?.id}`)).status === 404);
+    check('tracks: user cannot see a draft track', !((await b('GET', 'entities/CourseTrack')).body || []).some((t) => t.id === track?.id));
+    check('lessons: user cannot edit', (await b('PATCH', `entities/Lesson/${pub?.id}`, { title: 'hacked' })).status === 403);
+    check('lessons: user cannot bump counters either', (await b('PATCH', `entities/Lesson/${pub?.id}`, { views_count: 1 })).status === 403);
+    check('lessons: user cannot delete', (await b('DELETE', `entities/Lesson/${pub?.id}`)).status === 403);
+    check('lessons: admin sees drafts', ((await adm('GET', 'entities/Lesson')).body || []).some((l) => l.id === draft?.id));
+    check('lessons: duplicate slug refused', (await adm('POST', 'entities/Lesson', lessonBody(1, 'draft'))).status === 409);
+    r = await adm('PATCH', `entities/Lesson/${draft?.id}`, { status: 'published' });
+    check('lessons: publishing makes it visible', r.status === 200 && (await b('GET', `entities/Lesson/${draft?.id}`)).status === 200);
+    check('lesson draft AI: users refused', (await b('POST', 'ai/lesson-draft', { notes: 'some notes about risk and sizing' })).status === 403);
+    r = await adm('POST', 'ai/lesson-draft', { notes: 'some notes about risk and sizing', track: `e2e-${tag}` });
+    check('lesson draft AI: admin gets a draft', r.status === 200 && r.body?.lesson?.status === 'draft' && r.body.lesson.track === `e2e-${tag}`);
+    const { createLessonDrafter } = await import('../server/lessonDraft.js');
+    check('lesson draft AI: off without a model key', createLessonDrafter({ ai: {} }).available() === false);
+    // Course rows are not removed with their author's account (created_by goes to null), so clean up here.
+    await db('delete from lesson where slug like $1', [`e2e-${tag}-%`]);
+    await db('delete from course_track where slug = $1', [`e2e-${tag}`]);
+  }
+
   console.log('reset to demo data only touches the caller');
   const bobTrades = (await b('GET', 'entities/Trade')).body.length;
   r = await a('POST', 'me/reset');
@@ -288,6 +328,22 @@ try {
   check('demo members cannot sign in', [401, 429].includes((await client()('POST', 'auth/login', { email: 'wanjiru@demo.traide', password: 'disabled' })).status));
   const again = await runNode(['server/seed.js', '--email', seedEmail], process.env);
   check('seeding twice does not duplicate', again.status === 0 && (await s('GET', 'entities/NSETrade')).body.length === seeded.length);
+
+  console.log('seed:university');
+  {
+    const { LESSONS, TRACKS } = await import('../src/components/university/curriculum.js');
+    const ids = LESSONS.map((l) => l.id);
+    const u1 = await runNode(['server/seedUniversity.js'], process.env);
+    check('npm run seed:university', u1.status === 0, u1.status ? u1.stderr.trim().split('\n').pop() : '');
+    console.log(`       ${u1.stdout.trim().split('\n').pop()}`);
+    const u2 = await runNode(['server/seedUniversity.js'], process.env);
+    check('seed:university twice adds nothing', u2.status === 0 && /0 of \d+ tracks and 0 of \d+ lessons/.test(u2.stdout), u2.stdout.trim());
+    const [{ n }] = await db('select count(*)::int as n from lesson where slug = any($1)', [ids]);
+    const [{ t }] = await db('select count(*)::int as t from course_track where slug = any($1)', [TRACKS.map((x) => x.id)]);
+    check('built-in lessons present once, old ids kept', n === ids.length && t === TRACKS.length, `${n} lessons, ${t} tracks`);
+    const seenByUser = (await b('GET', 'entities/Lesson?sort=sort_order')).body || [];
+    check('built-in lessons are published with blocks', ids.every((id) => seenByUser.some((l) => l.slug === id && l.sections?.[0]?.blocks?.[0]?.type === 'text')));
+  }
 
   console.log('sign in with Google');
   {

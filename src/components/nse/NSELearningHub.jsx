@@ -2,16 +2,20 @@ import { useState } from 'react';
 import { GraduationCap, CheckCircle2, PlayCircle, Lock, Flame, Star } from 'lucide-react';
 import { Card, CardHeader, Badge, Progress } from '../ui';
 import { useEntityList } from '../../lib/hooks';
-import { LESSONS, TRACKS } from '../university/curriculum';
+import { useCurriculum } from '../university/useCurriculum';
 import LessonViewer from '../university/LessonViewer';
 import { cn } from '../../lib/utils';
 
+/** tracks: the track slugs to show, or 'all'. */
 export default function NSELearningHub({ tracks = ['nse', 'fund'] }) {
   const { data: progress = [] } = useEntityList('LearningProgress');
   const { data: profiles = [] } = useEntityList('LearningProfile');
-  const [open, setOpen] = useState(null);
+  const { tracks: allTracks, lessons } = useCurriculum();
+  const [openSlug, setOpenSlug] = useState(null);
   const done = new Set(progress.filter((p) => p.status === 'completed').map((p) => p.lesson_id));
   const prof = profiles[0];
+  const shown = allTracks.filter((t) => tracks === 'all' || tracks.includes(t.slug));
+  const open = openSlug ? lessons.find((l) => l.slug === openSlug) : null;
 
   return (
     <div className="space-y-4">
@@ -28,24 +32,26 @@ export default function NSELearningHub({ tracks = ['nse', 'fund'] }) {
           ))}
         </div>
       </Card>
-      {TRACKS.filter((t) => tracks.includes(t.id)).map((t) => {
-        const ls = LESSONS.filter((l) => l.track === t.id);
-        const n = ls.filter((l) => done.has(l.id)).length;
+      {shown.map((t) => {
+        const ls = lessons.filter((l) => l.track === t.slug);
+        if (!ls.length) return null;
+        const n = ls.filter((l) => done.has(l.slug)).length;
         return (
-          <Card key={t.id}>
+          <Card key={t.slug}>
             <CardHeader label={`${n}/${ls.length} complete`} title={t.title} icon={GraduationCap} iconTone={`text-${t.color}-400`}
               actions={<div className="w-28"><Progress value={n} max={ls.length} tone={t.color} /></div>} />
             <div className="grid gap-px bg-slate-800/50 sm:grid-cols-2">
               {ls.map((l, i) => {
-                const isDone = done.has(l.id);
-                const locked = i > 0 && !done.has(ls[i - 1].id) && !isDone;
+                const isDone = done.has(l.slug);
+                const locked = i > 0 && !done.has(ls[i - 1].slug) && !isDone;
                 return (
-                  <button key={l.id} disabled={locked} onClick={() => setOpen(l)} className={cn('flex items-center gap-3 bg-surface p-4 text-left transition', locked ? 'cursor-not-allowed opacity-50' : 'hover:bg-surface-2')}>
+                  <button key={l.slug} disabled={locked} onClick={() => setOpenSlug(l.slug)} className={cn('flex items-center gap-3 bg-surface p-4 text-left transition', locked ? 'cursor-not-allowed opacity-50' : 'hover:bg-surface-2')}>
                     <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-full border', isDone ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400' : locked ? 'border-slate-800 text-slate-600' : 'border-blue-500/40 bg-blue-500/10 text-blue-400')}>
                       {isDone ? <CheckCircle2 className="h-4 w-4" /> : locked ? <Lock className="h-3.5 w-3.5" /> : <PlayCircle className="h-4 w-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-medium text-slate-100">{l.title}</p>
+                      {l.summary && <p className="line-clamp-2 text-2xs text-slate-400">{l.summary}</p>}
                       <p className="text-2xs text-slate-500">{l.minutes} min · {l.level}</p>
                     </div>
                     <Badge tone={isDone ? 'emerald' : 'slate'}>+{l.xp} XP</Badge>
@@ -56,7 +62,7 @@ export default function NSELearningHub({ tracks = ['nse', 'fund'] }) {
           </Card>
         );
       })}
-      <LessonViewer lesson={open} open={!!open} onClose={() => setOpen(null)} />
+      <LessonViewer lesson={open} open={!!open} onClose={() => setOpenSlug(null)} />
     </div>
   );
 }

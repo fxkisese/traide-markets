@@ -10,6 +10,8 @@ const owner = {
 const open = {
   SocialPost: 'social_post', SocialComment: 'social_comment', SocialRoom: 'social_room',
   ResearchSource: 'research_source', Report: 'report',
+  // Trading University content: admin-only writes, and non-admins only see published rows (core.js).
+  CourseTrack: 'course_track', Lesson: 'lesson',
 };
 const admin = {
   StrategySignal: 'strategy_signal', StrategyConfig: 'strategy_config', BotRun: 'bot_run',

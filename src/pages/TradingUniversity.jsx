@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ComposedChart, Line, XAxis, YAxis, ResponsiveContainer, ReferenceArea, CartesianGrid } from 'recharts';
-import { GraduationCap, BookOpen, Dumbbell, BookMarked, Microscope, ArrowUp, ArrowDown, RotateCcw, ExternalLink, Trophy, Plus, ShieldCheck } from 'lucide-react';
+import { GraduationCap, BookOpen, Dumbbell, BookMarked, Microscope, ArrowUp, ArrowDown, RotateCcw, ExternalLink, Trophy, Plus, ShieldCheck, Settings2 } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Tabs, Badge, Button, Input, Select, Field } from '../components/ui';
 import NSELearningHub from '../components/nse/NSELearningHub';
+import ManageSection from '../components/university/admin/ManageSection';
 import { PLAYBOOKS } from '../components/university/curriculum';
+import { DRILLS } from '../lib/lessonSchema';
 import { generateHistory } from '../components/market/priceEngine';
 import { NSE_STOCKS } from '../components/nse/nseData';
 import { useEntityList, useEntityMutations } from '../lib/hooks';
@@ -147,18 +150,38 @@ function GoalCard() {
   );
 }
 
+const TABS = ['learn', 'practice', 'playbooks', 'research', 'manage'];
+
 export default function TradingUniversity() {
-  const [tab, setTab] = useState('learn');
-  const allTracks = useMemo(() => ['nse', 'risk', 'ta', 'sd', 'fund', 'psy'], []);
+  const { isAdmin } = useAuth();
+  // ?tab=practice&drill=position-sizing: "Apply it" buttons in lessons link here.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab');
+  const tab = TABS.includes(asked) && (asked !== 'manage' || isAdmin) ? asked : 'learn';
+  const drill = params.get('drill');
+  const setTab = (t) => setParams(t === 'learn' ? {} : { tab: t }, { replace: true });
+  const tabs = [
+    { value: 'learn', label: 'Curriculum', icon: BookOpen }, { value: 'practice', label: 'Practice', icon: Dumbbell },
+    { value: 'playbooks', label: 'Playbooks', icon: BookMarked }, { value: 'research', label: 'Research', icon: Microscope },
+    ...(isAdmin ? [{ value: 'manage', label: 'Manage', icon: Settings2 }] : []),
+  ];
   return (
     <div className="space-y-4">
       <PageHeader icon={GraduationCap} eyebrow="Learn" title="Trading University" subtitle="Structured curriculum, deliberate practice, battle-tested playbooks" tone="blue" />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'learn', label: 'Curriculum', icon: BookOpen }, { value: 'practice', label: 'Practice', icon: Dumbbell }, { value: 'playbooks', label: 'Playbooks', icon: BookMarked }, { value: 'research', label: 'Research', icon: Microscope }]} />
+      <Tabs value={tab} onChange={setTab} tabs={tabs} />
       <div key={tab} className="animate-fadeUp space-y-4">
-        {tab === 'learn' && <><GoalCard /><NSELearningHub tracks={allTracks} /></>}
-        {tab === 'practice' && <PracticeSection />}
+        {tab === 'learn' && <><GoalCard /><NSELearningHub tracks="all" /></>}
+        {tab === 'practice' && <>
+          {drill && (
+            <Card className="border-purple-500/30 p-4 text-xs text-slate-300">
+              The <span className="font-semibold text-slate-100">{DRILLS.find((d) => d.value === drill)?.label || drill}</span> drill is coming soon. Until then, practise reading structure on the chart below.
+            </Card>
+          )}
+          <PracticeSection />
+        </>}
         {tab === 'playbooks' && <PlaybookSection />}
         {tab === 'research' && <ResearchSection />}
+        {tab === 'manage' && isAdmin && <ManageSection />}
       </div>
     </div>
   );

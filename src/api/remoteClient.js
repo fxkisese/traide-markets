@@ -89,6 +89,17 @@ export const base44 = {
   integrations: {
     Core: {
       async InvokeLLM({ prompt, response_json_schema, task, context } = {}) {
+        if (task === 'lesson_draft') {
+          // Claude on the server writes the draft. Without a model configured there, the browser
+          // builds a plain skeleton from the notes instead (aiEngine.js), marked as such.
+          try {
+            return await request('POST', 'ai/lesson-draft', { body: { notes: context?.notes, track: context?.track, trackTitle: context?.trackTitle } });
+          } catch (e) {
+            if (e.code !== 'ai_unavailable') throw e;
+            const skeleton = await runAI(task, { prompt, schema: response_json_schema, ...context });
+            return { ...skeleton, warnings: [`${e.message} You got a plain skeleton of your notes instead: rewrite the text in your own words and add 3 to 5 quiz questions.`] };
+          }
+        }
         await new Promise((r) => setTimeout(r, 450 + Math.random() * 650));
         return runAI(task, { prompt, schema: response_json_schema, ...context });
       },

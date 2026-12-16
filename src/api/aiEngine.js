@@ -11,6 +11,7 @@ import { INSTRUMENTS, OVERVIEW_SYMBOLS } from '../lib/instruments';
 import { normalizeTrades, summarize } from '../lib/journalStats';
 import { rsi, sma, atr } from '../lib/indicators';
 import { fmtKES, fmtPct, avg, sum, groupBy, clamp, usd } from '../lib/utils';
+import { normalizeLesson, ensureVideos, youtubeLinks } from '../lib/lessonSchema';
 
 const pick = (arr, seed = Math.random()) => arr[Math.floor(seed * arr.length) % arr.length];
 /** First sentence with a lower-cased first letter; splits on ". " so decimals like 1.8% survive. */
@@ -397,6 +398,45 @@ function personalInsight({ trades = [], genericTrades = [], emotions = [], user 
   };
 }
 
+// ---------- lesson draft (no model) -------------------------------------------
+/**
+ * "Draft from my notes" without a language model (demo mode, or no model configured on the server):
+ * splits the notes into sections at "# Heading" lines, keeps the text as written, turns each YouTube
+ * link into a video block and lists it as a source. No quiz: the admin writes it in the editor.
+ */
+function lessonSkeleton({ notes = '', track = '' }) {
+  const text = String(notes).trim();
+  if (text.length < 20) throw new Error('Paste a few lines of notes or links first.');
+  const sections = [];
+  let cur = null;
+  const open = (h) => { cur = { h, blocks: [] }; sections.push(cur); };
+  for (const para of text.split(/\n{2,}/)) {
+    const lines = para.split('\n');
+    if (/^#{1,3}\s+/.test(lines[0])) { open(lines.shift().replace(/^#{1,3}\s+/, '').trim()); }
+    if (!cur) open('Overview');
+    const body = [];
+    for (const line of lines) {
+      const yt = youtubeLinks(line);
+      if (yt.length && line.trim() === yt.map((l) => l.url).join(' ').trim()) {
+        cur.blocks.push(...yt.map((l) => ({ type: 'video', url: l.url })));
+      } else body.push(line);
+    }
+    if (body.join('').trim()) cur.blocks.push({ type: 'text', text: body.join('\n').trim() });
+  }
+  const firstText = sections.flatMap((s) => s.blocks).find((b) => b.type === 'text')?.text || '';
+  const { lesson } = normalizeLesson({
+    title: (sections[0]?.h !== 'Overview' && sections[0]?.h) || firstText.split(/[.\n]/)[0].slice(0, 80) || 'New lesson',
+    summary: firstText.split(/(?<=\.)\s/)[0].slice(0, 160),
+    track, status: 'draft', sections, quiz: [],
+  });
+  ensureVideos(lesson, text);
+  return {
+    lesson,
+    warnings: ['AI drafting is not set up, so this is a plain skeleton of your notes: rewrite the text in your own words and add 3 to 5 quiz questions.'],
+    model: null,
+  };
+}
+
 // ---------- dispatcher ------------------------------------------------------
 export async function runAI(task, ctx = {}) {
   switch (task) {
@@ -410,6 +450,7 @@ export async function runAI(task, ctx = {}) {
     case 'stock_score': return scoreStock(ctx.ticker);
     case 'narratives': return { narratives: narratives() };
     case 'personal_insight': return personalInsight(ctx);
+    case 'lesson_draft': return lessonSkeleton(ctx);
     case 'quiz_explain':
       return { explanation: ctx.correct ? `Correct. ${ctx.explanation}` : `Not quite. The answer is "${ctx.answer}". ${ctx.explanation}` };
     default:

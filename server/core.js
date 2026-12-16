@@ -15,6 +15,7 @@ import { createMarket } from './market.js';
 import { createBriefing } from './briefing.js';
 import { createNews } from './news.js';
 import { verifyGoogleIdToken } from './google.js';
+import { createLessonDrafter } from './lessonDraft.js';
 
 const scrypt = promisify(scryptCb);
 const COOKIE = 'traide_session';
@@ -32,7 +33,9 @@ const GOOGLE_RECENT_S = 10 * 60; // deleting an account with Google needs a sign
 const IDENTITY_FIELD = { SocialNotification: 'actor_email', Follow: 'follower_email', Report: 'reporter_email', SocialRoom: 'creator_email' };
 // Counters any signed-in user may change on open rows they do not own (likes, comments, views...).
 const COUNTER = /^[a-z_]+_count$/;
-const ADMIN_WRITE_ONLY = new Set(['SocialRoom', 'ResearchSource']);
+const ADMIN_WRITE_ONLY = new Set(['SocialRoom', 'ResearchSource', 'CourseTrack', 'Lesson']);
+// Course content: non-admins only ever get published rows, and cannot write at all (not even counters).
+const PUBLISHED_ONLY = new Set(['CourseTrack', 'Lesson']);
 
 export class HttpError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code; }
@@ -61,7 +64,8 @@ function parseCookies(header = '') {
   return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k, v]) => k && v).map(([k, v]) => [k, decodeURIComponent(v)]));
 }
 
-export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch }) {
+export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch, lessonDrafter = null }) {
+  const drafter = lessonDrafter || createLessonDrafter({ ai });
   const market = marketOptions?.market
     || (marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null);
   // Calendar and news need no key of their own (free sources), so they exist even without price keys.
@@ -258,6 +262,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     const admin = user.role === 'admin';
     if (ent.access === 'admin' && !admin) fail(403, `${ent.name}: admin access required`);
     if (ent.access === 'owner' || (ent.name === 'Report' && !admin)) return { sql: 'created_by = $1', params: [user.email] };
+    if (PUBLISHED_ONLY.has(ent.name) && !admin) return { sql: `status = 'published'`, params: [] };
     return { sql: 'true', params: [] };
   }
 
@@ -385,7 +390,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     const admin = user.role === 'admin';
     if (!row || (ent.access === 'owner' && row.created_by !== user.email && !admin)) fail(404, `${ent.name} ${id} not found`);
     if (admin) return { row, full: true };
-    if (ent.access === 'admin') fail(403, `${ent.name}: admin access required`);
+    if (ent.access === 'admin' || PUBLISHED_ONLY.has(ent.name)) fail(403, `${ent.name}: admin access required`);
     if (row.created_by === user.email && !ADMIN_WRITE_ONLY.has(ent.name)) return { row, full: true };
     if (ent.access === 'open') return { row, full: false };
     fail(403, `${ent.name}: not permitted`);
@@ -504,6 +509,19 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         if (seg[1] === 'history') return { status: 200, body: await market.history(symbols) };
         if (seg[1] === 'search') return { status: 200, body: await market.search(String(query.q || '')) };
         return { status: 200, body: await briefing(user, { tz: String(query.tz || '').slice(0, 64) || null }) };
+      }
+      if (seg[0] === 'ai' && seg[1] === 'lesson-draft' && method === 'POST') {
+        // Trading University "Draft from my notes": admins only; the result is always a draft.
+        const user = await currentUser(headers);
+        if (!user) fail(401, 'Not signed in.');
+        if (user.role !== 'admin') fail(403, 'Lesson drafting is for admins.');
+        if (!drafter.available()) fail(503, 'AI drafting is not set up on the server.', 'ai_unavailable');
+        try {
+          return { status: 200, body: await drafter.draft({ notes: body?.notes, track: String(body?.track || '').slice(0, 64), trackTitle: String(body?.trackTitle || '').slice(0, 200) }) };
+        } catch (e) {
+          if (e?.status) fail(e.status, e.message, e.status === 503 ? 'ai_unavailable' : undefined);
+          throw e;
+        }
       }
       if (seg[0] === 'health') return { status: 200, body: { ok: true } };
       fail(404, 'Not found');

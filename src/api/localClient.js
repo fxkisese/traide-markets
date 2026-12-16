@@ -22,10 +22,13 @@ const ACCESS = {
   owner: ['NSETrade', 'NSEWatchlist', 'WatchlistItem', 'Trade', 'Account', 'ChecklistItem', 'EmotionLog', 'Note', 'LearningProgress',
     'LearningProfile', 'SocialLike', 'SocialBookmark', 'SocialNotification', 'Follow', 'Alert', 'SignalRating',
     'NoteRating', 'MutedUser', 'MutedTopic', 'DashboardLayout', 'SupplyDemandZone'],
-  open: ['SocialPost', 'SocialComment', 'SocialRoom', 'ResearchSource', 'Report'],
+  open: ['SocialPost', 'SocialComment', 'SocialRoom', 'ResearchSource', 'Report', 'CourseTrack', 'Lesson'],
   admin: ['StrategySignal', 'StrategyConfig', 'BotRun', 'BotOrder', 'BotPosition', 'BotAuditLog'],
 };
 export { ACCESS };
+// Same rules as server/core.js: only admins write these; non-admins only see published course content.
+const ADMIN_WRITE_ONLY = ['SocialRoom', 'ResearchSource', 'CourseTrack', 'Lesson'];
+const PUBLISHED_ONLY = ['CourseTrack', 'Lesson'];
 export const ENTITY_NAMES = [...ACCESS.owner, ...ACCESS.open, ...ACCESS.admin];
 
 const DEFAULT_USER = {
@@ -115,13 +118,14 @@ function makeEntity(name) {
     }
     if (kind === 'owner') return rows.filter((r) => r.created_by === user.email);
     if (name === 'Report' && user.role !== 'admin') return rows.filter((r) => r.created_by === user.email);
+    if (PUBLISHED_ONLY.includes(name) && user.role !== 'admin') return rows.filter((r) => r.status === 'published');
     return rows;
   };
   const canWrite = (row) => {
     const user = getCurrentUser();
     if (user.role === 'admin') return true;
     if (kind === 'admin') return false;
-    if (name === 'SocialRoom' || name === 'ResearchSource') return false;
+    if (ADMIN_WRITE_ONLY.includes(name)) return false;
     return row.created_by === user.email;
   };
 
@@ -142,6 +146,7 @@ function makeEntity(name) {
     },
     async create(data) {
       const user = getCurrentUser();
+      if ((kind === 'admin' || ADMIN_WRITE_ONLY.includes(name)) && user.role !== 'admin') throw new Error(`${name}: admin access required`);
       const now = new Date().toISOString();
       const row = { id: uid(), created_date: now, updated_date: now, created_by: user.email, ...data };
       write(key, [...all(), row]);

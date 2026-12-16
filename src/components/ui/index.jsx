@@ -129,7 +129,8 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
     return () => { window.removeEventListener('keydown', h); document.body.style.overflow = ''; };
   }, [open, onClose]);
   if (!open) return null;
-  const w = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' }[size];
+  // full: the whole screen on phones (editors), a large window from sm up.
+  const w = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'h-[100dvh] max-h-none rounded-none sm:h-auto sm:max-h-[92dvh] max-w-5xl' }[size];
   // Rendered on <body> so the sticky header (and its price ticker) can never sit on top of it.
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4">
