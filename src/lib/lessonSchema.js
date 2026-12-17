@@ -199,7 +199,7 @@ export function lessonSaveProblems(lesson, { slugs = [], trackSlugs = [] } = {})
 }
 
 /** Built-in tracks (curriculum.js) in the database shape. */
-const LEGACY_PATH = { nse: 'nse', fund: 'nse' };
+const LEGACY_PATH = { nse: 'nse', fund: 'nse', fx: 'forex' };
 export function trackFromLegacy(t, i = 0) {
   return { slug: t.id, title: t.title, description: t.desc || '', color: t.color, path: LEGACY_PATH[t.id] || 'both', sort_order: i * 10, status: 'published' };
 }
@@ -207,7 +207,7 @@ export function lessonFromLegacy(l, i = 0) {
   // Old lessons have no summary: use the first sentence of the first section.
   const first = String(l.sections?.[0]?.body || '').split(/(?<=\.)\s/)[0];
   const summary = l.summary || (first.length <= 160 ? first : `${first.slice(0, 157).trimEnd()}…`);
-  return normalizeLesson({ ...l, slug: l.id, summary, sort_order: i * 10, status: 'published', sources: [] }).lesson;
+  return normalizeLesson({ ...l, slug: l.id, summary, sort_order: i * 10, status: 'published', sources: l.sources || [] }).lesson;
 }
 
 /** JSON schema for an AI-drafted lesson (structured output). Blocks are kept loose; normalizeLesson checks them. */

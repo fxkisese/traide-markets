@@ -6,7 +6,11 @@ export const TRACKS = [
   { id: 'sd', title: 'Supply & Demand', color: 'amber', desc: 'Institutional zones, fresh levels, and precision entries.' },
   { id: 'fund', title: 'Fundamentals', color: 'cyan', desc: 'Valuing Kenyan companies: earnings, dividends, banks, and macro.' },
   { id: 'psy', title: 'Trading Psychology', color: 'purple', desc: 'FOMO, tilt, discipline, and building a process mindset.' },
+  { id: 'fx', title: 'Forex Foundations', color: 'blue', desc: 'Currency pairs, pips, lot sizes, leverage and margin: the maths behind every forex trade.' },
 ];
+
+const FX_COURSE_VIDEO = 'https://youtu.be/Xb4KWuHmHBQ';
+const FX_COURSE_SOURCES = [{ title: 'Forex Trading For Beginners (Full Course)', url: FX_COURSE_VIDEO, kind: 'youtube' }];
 
 export const LESSONS = [
   // ---------------- NSE ----------------
@@ -129,6 +133,111 @@ export const LESSONS = [
       { h: 'Recovery protocol', body: 'Hard stop after two consecutive losses or hitting your daily limit. Step away, journal the emotion, and return the next session at half size.' },
     ],
     quiz: [{ q: 'After hitting your daily loss limit you should…', options: ['Double size to recover', 'Stop trading for the day', 'Switch markets', 'Remove your stop'], answer: 1, explanation: 'Daily limits only work if you honour them.' }] },
+
+  // ---------------- FX ----------------
+  // From the "Forex Trading For Beginners (Full Course)" crash course: pairs, pips, lots, pip value, leverage.
+  { id: 'fx-1', sources: FX_COURSE_SOURCES, track: 'fx', title: 'Currency pairs & pips', minutes: 8, xp: 150, level: 'Beginner',
+    summary: 'How to read a currency pair, the majors, and how to count pips on normal and yen pairs.',
+    sections: [
+      { h: 'The forex market', blocks: [
+        { type: 'text', text: 'Forex (foreign exchange) is the **largest financial market in the world**. The Bank for International Settlements\' 2022 survey put average turnover at about **$7.5 trillion a day**.\n\nYou never buy a currency on its own. You trade one currency **against another**, as a **currency pair**. The price of a pair is the exchange rate between the two.' },
+        { type: 'video', url: FX_COURSE_VIDEO, caption: 'Forex Trading For Beginners (Full Course): pairs, pips, lots and leverage. This track is built from it.' },
+        { type: 'text', text: '- The first currency is the **base currency**. It is always worth exactly 1.\n- The second is the **quote currency**: how much of it you need to buy one unit of the base.' },
+        { type: 'example', title: 'Reading EUR/USD at 1.0878', rows: [['Base currency', 'EUR (1 euro)'], ['Quote currency', 'USD'], ['Price', '1.0878']], result: 'It costs 1.0878 US dollars to buy 1 euro' },
+        { type: 'text', text: '**Buying** a pair means buying the base and selling the quote: you profit if the base strengthens and the price rises. **Selling** a pair profits when the price falls.' },
+      ] },
+      { h: 'The major pairs', blocks: [
+        { type: 'text', text: 'The majors are the most traded pairs. Every one of them includes the US dollar:\n\n- **EUR/USD**: Euro vs US Dollar\n- **GBP/USD**: British Pound vs US Dollar\n- **USD/JPY**: US Dollar vs Japanese Yen\n- **AUD/USD**: Australian Dollar vs US Dollar\n- **USD/CHF**: US Dollar vs Swiss Franc\n\nUSD/CAD and NZD/USD are usually counted as majors too.' },
+        { type: 'example', title: 'Reading USD/JPY at 110.90', rows: [['Base currency', 'USD (1 dollar)'], ['Quote currency', 'JPY'], ['Price', '110.90']], result: '1 US dollar buys 110.90 Japanese yen' },
+        { type: 'callout', tone: 'tip', title: 'Check where the USD sits', text: 'In EUR/USD the dollar is the quote currency; in USD/JPY it is the base. That position changes how pips turn into dollars, which you will use in the next lesson.' },
+      ] },
+      { h: 'What is a pip?', blocks: [
+        { type: 'text', text: 'A **pip** is the standard unit for measuring how far a price moved.\n\n- **Most pairs:** 1 pip = the **4th decimal place** (0.0001).\n- **JPY pairs:** 1 pip = the **2nd decimal place** (0.01).\n\nTo count pips: price difference ÷ pip size.' },
+        { type: 'example', title: 'EUR/USD (non-JPY pair)', rows: [['From', '1.0787'], ['To', '1.0786'], ['Difference', '0.0001'], ['Pip size', '0.0001']], result: '1 pip decrease' },
+        { type: 'example', title: 'USD/JPY (JPY pair)', rows: [['From', '110.90'], ['To', '110.96'], ['Difference', '0.06'], ['Pip size', '0.01']], result: '6 pip increase' },
+        { type: 'callout', tone: 'mistake', title: 'Pipettes are not pips', text: 'Most brokers show a 5th decimal (3rd on yen pairs). That digit is a **fractional pip** (a pipette), worth one tenth of a pip. EUR/USD moving from 1.08785 to 1.08795 is 1 pip, not 10.' },
+        { type: 'takeaways', items: ['A pair shows how much quote currency buys 1 unit of base currency.', 'Buy a pair if you expect the base to strengthen; sell if you expect it to weaken.', 'Non-JPY pairs: 1 pip = 0.0001. JPY pairs: 1 pip = 0.01.', 'Ignore the 5th decimal when counting pips; it is a tenth of a pip.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'In GBP/USD, which is the base currency?', options: ['GBP', 'USD', 'Both equally', 'Whichever is stronger'], answer: 0, explanation: 'The first currency in a pair is always the base currency, valued at 1.' },
+      { q: 'EUR/USD is quoted at 1.0878. What does that mean?', options: ['1 US dollar buys 1.0878 euros', 'It costs 1.0878 US dollars to buy 1 euro', 'The euro rose 1.0878% today', 'The spread is 1.0878 pips'], answer: 1, explanation: 'The price is how much of the quote currency (USD) buys one unit of the base (EUR).' },
+      { q: 'USD/JPY moves from 110.90 to 110.96. How many pips is that?', options: ['0.06 pips', '60 pips', '6 pips', '600 pips'], answer: 2, explanation: 'On JPY pairs a pip is 0.01, so 0.06 ÷ 0.01 = 6 pips.' },
+      { q: 'GBP/USD rises from 1.2650 to 1.2710. How many pips?', options: ['6 pips', '60 pips', '600 pips', '0.6 pips'], answer: 1, explanation: '1.2710 − 1.2650 = 0.0060, and 0.0060 ÷ 0.0001 = 60 pips.' },
+      { q: 'For which pair is one pip equal to 0.01?', options: ['EUR/USD', 'GBP/USD', 'AUD/USD', 'USD/JPY'], answer: 3, explanation: 'Yen pairs are quoted to two decimals, so their pip is the 2nd decimal place.' },
+      { q: 'You buy EUR/USD. When do you make money?', options: ['When the euro strengthens against the dollar', 'When the dollar strengthens against the euro', 'Whenever the market is volatile', 'Only if you hold overnight'], answer: 0, explanation: 'Buying a pair means buying the base (EUR). If the euro gains, the price rises and the trade profits.' },
+    ] },
+  { id: 'fx-2', sources: FX_COURSE_SOURCES, track: 'fx', title: 'Lot sizes & pip value', minutes: 8, xp: 150, level: 'Beginner',
+    summary: 'Standard, mini, micro and nano lots, what each pip is worth, and how to turn pips into profit or loss.',
+    sections: [
+      { h: 'Lot sizes', blocks: [
+        { type: 'text', text: 'Forex positions are measured in **lots**: set amounts of the base currency. The lot size decides how much each pip is worth, and so how much you make or lose.' },
+        { type: 'example', title: 'Lots on USD-quoted pairs (EUR/USD, GBP/USD, AUD/USD)', rows: [['Standard lot · 100,000 units', '$10 per pip'], ['Mini lot · 10,000 units', '$1 per pip'], ['Micro lot · 1,000 units', '$0.10 per pip'], ['Nano lot · 100 units (rarely used)', '$0.01 per pip']], result: 'Pip value scales in step with the lot size' },
+        { type: 'callout', tone: 'tip', title: 'Watch it worked through', text: 'The [course video](https://youtu.be/Xb4KWuHmHBQ) covers lot sizes and pip value straight after the pip section.' },
+        { type: 'callout', tone: 'tip', title: 'Lots do not have to be round', text: 'Platforms accept sizes like 0.37 lots (37,000 units, about $3.70 a pip). The course instructor sizes each trade from their risk, not from a fixed standard, mini or micro lot.' },
+      ] },
+      { h: 'From pips to money', blocks: [
+        { type: 'text', text: '**Profit or loss = pips moved × value per pip × number of lots.**' },
+        { type: 'example', title: '1 standard lot, EUR/USD, +100 pips', rows: [['Value per pip', '$10'], ['Pips', '100'], ['Lots', '1']], result: '$1,000 profit' },
+        { type: 'example', title: '2 mini lots, EUR/USD, +100 pips', rows: [['Value per pip', '$1'], ['Pips', '100'], ['Lots', '2']], result: '$200 profit' },
+        { type: 'example', title: '1 micro lot, EUR/USD, +100 pips', rows: [['Value per pip', '$0.10'], ['Pips', '100'], ['Lots', '1']], result: '$10 profit' },
+        { type: 'text', text: 'The same 100-pip move is worth $10 or $1,000 depending only on size. The market does not care how big you trade; your account does.' },
+      ] },
+      { h: 'Where the $10 comes from', blocks: [
+        { type: 'text', text: 'Pip value = pip size × units, and the answer is in the **quote currency**.\n\n- EUR/USD: 0.0001 × 100,000 = **$10**. The quote is USD, so no conversion is needed.\n- USD/JPY: 0.01 × 100,000 = **¥1,000**. Convert to dollars by dividing by the price.' },
+        { type: 'example', title: '1 standard lot of USD/JPY at 150.00', rows: [['Pip value in yen', '0.01 × 100,000 = ¥1,000'], ['Convert to USD', '¥1,000 ÷ 150.00']], result: 'about $6.67 per pip' },
+        { type: 'callout', tone: 'warning', title: '"$10 a pip" is not universal', text: 'It is exact only when the USD is the quote currency. For USD/JPY, USD/CHF, crosses like EUR/GBP, or a non-USD account, the pip value changes with the exchange rate. Let your platform\'s calculator do the conversion.' },
+        { type: 'callout', tone: 'kenya', title: 'Trading from a KES account', text: 'Your pip value is converted into shillings. At an illustrative KES 130 per dollar, a mini lot of EUR/USD ($1 a pip) is worth about KES 130 per pip. Use your broker\'s live rate.' },
+        { type: 'takeaways', items: ['Standard 100,000 · mini 10,000 · micro 1,000 · nano 100 units.', 'On USD-quoted pairs: $10, $1, $0.10 and $0.01 per pip.', 'P/L = pips × pip value × lots.', 'Pip value is in the quote currency; convert it when the USD is not the quote.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'How many units of the base currency is one mini lot?', options: ['1,000', '10,000', '100,000', '100'], answer: 1, explanation: 'Standard 100,000, mini 10,000, micro 1,000, nano 100.' },
+      { q: 'Roughly what is one pip worth on 1 standard lot of EUR/USD?', options: ['$0.10', '$1', '$10', '$100'], answer: 2, explanation: '0.0001 × 100,000 units = $10 per pip.' },
+      { q: 'You buy 2 mini lots of EUR/USD and it rises 100 pips. Your profit?', options: ['$20', '$200', '$2,000', '$100'], answer: 1, explanation: '$1 per pip × 100 pips × 2 lots = $200.' },
+      { q: 'You hold 3 micro lots of GBP/USD and your 50-pip stop is hit. Your loss?', options: ['$1.50', '$150', '$50', '$15'], answer: 3, explanation: '$0.10 per pip × 50 pips × 3 lots = $15.' },
+      { q: 'You trade 0.5 lots of EUR/USD and it moves 40 pips in your favour. Your profit?', options: ['$200', '$20', '$400', '$2,000'], answer: 0, explanation: '0.5 standard lots = $5 per pip. $5 × 40 = $200.' },
+      { q: 'Why is 1 standard lot of USD/JPY not worth exactly $10 a pip?', options: ['Yen pairs have no pips', 'Brokers charge more on yen pairs', 'The pip value is ¥1,000 and must be converted to dollars at the current rate', 'Standard lots are smaller on yen pairs'], answer: 2, explanation: '0.01 × 100,000 = ¥1,000. At 150 yen per dollar that is about $6.67.' },
+    ] },
+  { id: 'fx-3', sources: FX_COURSE_SOURCES, track: 'fx', title: 'Leverage, margin & risk per trade', minutes: 10, xp: 175, level: 'Beginner',
+    summary: 'How leverage multiplies gains and losses, why over-leveraging blows accounts, and how to size from risk.',
+    sections: [
+      { h: 'What leverage does', blocks: [
+        { type: 'text', text: '**Leverage** lets you control a large position with a small amount of your own money. It magnifies **both** gains and losses.\n\nThe course explains it with a house purchase:' },
+        { type: 'callout', tone: 'tip', title: 'Watch it worked through', text: 'Leverage is the final part of the [course video](https://youtu.be/Xb4KWuHmHBQ), including the margin call example used below.' },
+        { type: 'example', title: 'Buying a $100,000 property with $20,000 down', rows: [['Your money', '$20,000'], ['Position controlled', '$100,000'], ['Leverage', '5:1'], ['Price +50%', '+$50,000 (2.5× your deposit)'], ['Price −50%', '−$50,000 (more than your deposit)']], result: 'Leverage is a double-edged sword' },
+      ] },
+      { h: 'Leverage ratios & margin', blocks: [
+        { type: 'text', text: 'Forex leverage is written as a ratio such as **1:10, 1:20, 1:50 or 1:100**. The money the broker sets aside from your account to open a position is called **margin**.\n\nMargin = position value ÷ leverage.' },
+        { type: 'example', title: 'Buying power of a $1,000 account', rows: [['1:10', '$10,000'], ['1:20', '$20,000'], ['1:50', '$50,000'], ['1:100', '$100,000']], result: 'Account size × leverage = maximum position' },
+        { type: 'example', title: 'Margin for 1 micro lot at 1:50', rows: [['Position', '1,000 units'], ['Leverage', '1:50']], result: 'about $20 of margin (a little more when the base currency is worth more than $1)' },
+      ] },
+      { h: 'How over-leveraging blows accounts', blocks: [
+        { type: 'text', text: 'Leverage itself does not decide your risk: **the position size you choose with it does.** Compare two ways of trading the same $1,000 account:' },
+        { type: 'example', title: '1 micro lot, no real leverage', rows: [['Pip value', '$0.10'], ['Pips to lose $1,000', '$1,000 ÷ $0.10']], result: 'about 10,000 pips of room' },
+        { type: 'example', title: '5 mini lots (50,000 units) using 1:50', rows: [['Pip value', '$5'], ['Pips to lose $1,000', '$1,000 ÷ $5']], result: 'about 200 pips, and a margin call comes sooner' },
+        { type: 'callout', tone: 'warning', title: 'Margin call', text: 'When losses eat your free margin, the broker warns you and then **closes your positions automatically**. In the course example that happened after roughly 160–170 pips, well before the full 200.' },
+        { type: 'callout', tone: 'mistake', title: 'Maxing out leverage', text: 'Many beginners lose their accounts quickly by opening the biggest position the broker allows and risking too much on one trade.' },
+      ] },
+      { h: 'Size from risk, not from leverage', blocks: [
+        { type: 'text', text: '1. **Always use a stop-loss** when trading with leverage.\n2. Risk only **1–2% of your account** per trade.\n3. Work out the pip value you need: **(account × risk %) ÷ stop distance in pips**.\n4. Convert that pip value into lots.' },
+        { type: 'example', title: '$1,000 account, 1% risk, 100-pip stop on EUR/USD', rows: [['Risk amount', '1% × $1,000 = $10'], ['Pip value needed', '$10 ÷ 100 pips = $0.10 a pip'], ['Position', '1 micro lot (1,000 units)'], ['Margin at 1:50', 'about $20']], result: 'If the stop is hit you lose $10, not your account' },
+        { type: 'callout', tone: 'tip', title: 'Let a tool do the maths', text: 'TradingView\'s long and short position tools (used in the course) and most broker calculators take your account size, risk % and stop, and give you the position size.' },
+        { type: 'callout', tone: 'kenya', title: 'Pick a regulated broker', text: 'In Kenya, online forex brokers are licensed by the Capital Markets Authority (CMA). Check a broker is on the CMA list before you deposit.' },
+        { type: 'apply', text: 'Practise sizing positions from risk % and stop distance.', drill: 'position-sizing' },
+        { type: 'takeaways', items: ['Leverage magnifies both profits and losses.', 'Margin = position value ÷ leverage.', 'Over-leveraging shrinks how many pips your account can survive.', 'Always use a stop and risk 1–2% per trade.', 'Pip value needed = (account × risk %) ÷ stop pips.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'What does leverage do to your trading results?', options: ['It only increases profits', 'It magnifies both profits and losses', 'It reduces your risk', 'It removes the need for a stop-loss'], answer: 1, explanation: 'Leverage enlarges your position, so every pip, good or bad, is worth more.' },
+      { q: 'You put $20,000 down on a $100,000 house. What leverage are you using?', options: ['2:1', '20:1', '5:1', '10:1'], answer: 2, explanation: '$100,000 ÷ $20,000 = 5, so 5:1.' },
+      { q: 'A $1,000 account has 1:50 leverage. What is the largest position it can control?', options: ['$50,000', '$5,000', '$1,050', '$500,000'], answer: 0, explanation: '$1,000 × 50 = $50,000 of buying power.' },
+      { q: 'A $1,000 account holds 50,000 units of EUR/USD ($5 a pip). About how many pips against it would wipe it out?', options: ['2,000', '200', '20', '10,000'], answer: 1, explanation: '$1,000 ÷ $5 = 200 pips, and a margin call would close it earlier.' },
+      { q: '$2,000 account, 1% risk, 40-pip stop on EUR/USD. What position size?', options: ['0.5 lots', '5 lots', '0.02 lots', '0.05 lots (5 micro lots)'], answer: 3, explanation: 'Risk $20 ÷ 40 pips = $0.50 a pip = 5 micro lots (0.05 lots).' },
+      { q: '$5,000 account, 2% risk, 25-pip stop on GBP/USD. What position size?', options: ['0.4 lots (4 mini lots)', '4 lots', '0.04 lots', '1 lot'], answer: 0, explanation: 'Risk $100 ÷ 25 pips = $4 a pip = 4 mini lots (0.4 lots).' },
+      { q: 'What should decide how big your position is?', options: ['The maximum leverage your broker offers', 'How confident you feel', 'Your risk % and the distance to your stop', 'How much you lost on the last trade'], answer: 2, explanation: 'Size comes from risk and the stop. Leverage only sets the ceiling.' },
+      { q: 'What happens at a margin call?', options: ['The broker adds money to your account', 'Your leverage is doubled', 'Your stop-loss is removed', 'The broker warns you and can close your positions as losses eat your margin'], answer: 3, explanation: 'When free margin runs out, the broker closes positions to stop your balance going negative.' },
+    ] },
 ];
 
 export const LESSON_MAP = Object.fromEntries(LESSONS.map((l) => [l.id, l]));
