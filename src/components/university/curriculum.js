@@ -140,7 +140,7 @@ export const LESSONS = [
     summary: 'How to read a currency pair, the majors, and how to count pips on normal and yen pairs.',
     sections: [
       { h: 'The forex market', blocks: [
-        { type: 'text', text: 'Forex (foreign exchange) is the **largest financial market in the world**. The Bank for International Settlements\' 2022 survey put average turnover at about **$7.5 trillion a day**.\n\nYou never buy a currency on its own. You trade one currency **against another**, as a **currency pair**. The price of a pair is the exchange rate between the two.' },
+        { type: 'text', text: 'Forex (foreign exchange) is the **largest financial market in the world**. The Bank for International Settlements\' 2025 survey put average turnover at about **$9.5 trillion a day**.\n\nYou never buy a currency on its own. You trade one currency **against another**, as a **currency pair**. The price of a pair is the exchange rate between the two.' },
         { type: 'video', url: FX_COURSE_VIDEO, caption: 'Forex Trading For Beginners (Full Course): pairs, pips, lots and leverage. This track is built from it.' },
         { type: 'text', text: '- The first currency is the **base currency**. It is always worth exactly 1.\n- The second is the **quote currency**: how much of it you need to buy one unit of the base.' },
         { type: 'example', title: 'Reading EUR/USD at 1.0878', rows: [['Base currency', 'EUR (1 euro)'], ['Quote currency', 'USD'], ['Price', '1.0878']], result: 'It costs 1.0878 US dollars to buy 1 euro' },
@@ -222,6 +222,7 @@ export const LESSONS = [
       { h: 'Size from risk, not from leverage', blocks: [
         { type: 'text', text: '1. **Always use a stop-loss** when trading with leverage.\n2. Risk only **1–2% of your account** per trade.\n3. Work out the pip value you need: **(account × risk %) ÷ stop distance in pips**.\n4. Convert that pip value into lots.' },
         { type: 'example', title: '$1,000 account, 1% risk, 100-pip stop on EUR/USD', rows: [['Risk amount', '1% × $1,000 = $10'], ['Pip value needed', '$10 ÷ 100 pips = $0.10 a pip'], ['Position', '1 micro lot (1,000 units)'], ['Margin at 1:50', 'about $20']], result: 'If the stop is hit you lose $10, not your account' },
+        { type: 'text', text: 'Used this way, leverage is not for one big trade. It keeps each position\'s margin small, so you can hold **several small, properly sized trades** at once without tying up or overexposing your account.' },
         { type: 'callout', tone: 'tip', title: 'Let a tool do the maths', text: 'TradingView\'s long and short position tools (used in the course) and most broker calculators take your account size, risk % and stop, and give you the position size.' },
         { type: 'callout', tone: 'kenya', title: 'Pick a regulated broker', text: 'In Kenya, online forex brokers are licensed by the Capital Markets Authority (CMA). Check a broker is on the CMA list before you deposit.' },
         { type: 'apply', text: 'Practise sizing positions from risk % and stop distance.', drill: 'position-sizing' },
@@ -237,6 +238,36 @@ export const LESSONS = [
       { q: '$5,000 account, 2% risk, 25-pip stop on GBP/USD. What position size?', options: ['0.4 lots (4 mini lots)', '4 lots', '0.04 lots', '1 lot'], answer: 0, explanation: 'Risk $100 ÷ 25 pips = $4 a pip = 4 mini lots (0.4 lots).' },
       { q: 'What should decide how big your position is?', options: ['The maximum leverage your broker offers', 'How confident you feel', 'Your risk % and the distance to your stop', 'How much you lost on the last trade'], answer: 2, explanation: 'Size comes from risk and the stop. Leverage only sets the ceiling.' },
       { q: 'What happens at a margin call?', options: ['The broker adds money to your account', 'Your leverage is doubled', 'Your stop-loss is removed', 'The broker warns you and can close your positions as losses eat your margin'], answer: 3, explanation: 'When free margin runs out, the broker closes positions to stop your balance going negative.' },
+    ] },
+  { id: 'fx-4', sources: FX_COURSE_SOURCES, track: 'fx', title: 'Forex Foundations recap', minutes: 6, xp: 150, level: 'Beginner',
+    summary: 'A one-page review of pairs, pips, lots, pip value and leverage, with a 10-question review quiz.',
+    sections: [
+      { h: 'Pairs & pips', blocks: [
+        { type: 'text', text: 'A **currency pair** is the exchange rate between two currencies. The first is the **base** (always worth 1); the second is the **quote**. EUR/USD at 1.0878 means one euro costs 1.0878 US dollars.\n\nA **pip** is the 4th decimal place (0.0001) on most pairs and the 2nd (0.01) on JPY pairs. A 5th decimal (3rd on yen pairs) is a fractional pip, a tenth of a pip.' },
+        { type: 'callout', tone: 'tip', title: 'Need a refresher?', text: 'Pairs and pips are covered in full in **Currency pairs & pips**.' },
+      ] },
+      { h: 'Lots & pip value', blocks: [
+        { type: 'example', title: 'Quick reference: USD-quoted pairs (EUR/USD, GBP/USD, AUD/USD)', rows: [['Standard lot · 100,000 units', '$10 per pip'], ['Mini lot · 10,000 units', '$1 per pip'], ['Micro lot · 1,000 units', '$0.10 per pip'], ['Nano lot · 100 units', '$0.01 per pip']], result: 'Profit or loss = pips × pip value × lots' },
+        { type: 'text', text: 'On pairs where the USD is not the quote currency (USD/JPY, EUR/GBP...), pip value changes with the exchange rate, so let your platform convert it.' },
+      ] },
+      { h: 'Leverage & risk', blocks: [
+        { type: 'text', text: '**Leverage** lets you control a larger position with less margin, and it magnifies **losses as well as gains**. The position size you choose, not the leverage on offer, decides your risk.\n\n1. Set a **stop-loss** before you enter.\n2. Risk **1–2%** of your account per trade.\n3. Size the position from that risk and the stop distance.' },
+        { type: 'callout', tone: 'mistake', title: 'Maximum buying power on every trade', text: 'The quickest way to blow an account. A margin call can close your positions long before you planned to exit.' },
+        { type: 'apply', text: 'Practise sizing positions from risk % and stop distance.', drill: 'position-sizing' },
+        { type: 'takeaways', items: ['Base currency first, quote currency second; the price is quote units per 1 base.', 'Pip = 0.0001 on most pairs, 0.01 on JPY pairs.', 'Standard, mini, micro: $10, $1, $0.10 a pip on USD-quoted pairs.', 'Leverage magnifies both sides: use a stop and size from a fixed risk %.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'What is a currency pair in forex trading?', options: ['A contract to buy shares in two companies', 'The amount of leverage offered by a broker', 'A measure of how much a currency moves in one day', 'The exchange rate between two currencies'], answer: 3, explanation: 'A pair expresses the exchange rate between two currencies. Forex traders aim to profit from changes in that rate.' },
+      { q: 'EUR/USD is quoted at 1.0878. What does this quote mean?', options: ['A trader must buy 1.0878 euros', 'One US dollar is worth 1.0878 euros', 'The euro has moved 1.0878 pips', 'One euro is worth 1.0878 US dollars'], answer: 3, explanation: 'EUR is the base and USD the quote, so the price is how many US dollars buy one euro.' },
+      { q: 'In a pair such as USD/JPY, which currency is the base currency?', options: ['The currency that appears second', 'The currency with the higher exchange value', 'The currency that appears first', 'The currency selected by the broker'], answer: 2, explanation: 'The first currency is always the base. In USD/JPY, USD is the base and JPY the quote.' },
+      { q: 'For most non-JPY pairs, which decimal place represents one pip?', options: ['The fourth digit after the decimal point', 'The first digit after the decimal point', 'The fifth digit after the decimal point', 'The second digit before the decimal point'], answer: 0, explanation: 'One pip is 0.0001 on most pairs. A 5th decimal, if shown, is a fractional pip.' },
+      { q: 'For a JPY pair, which decimal place usually represents one pip?', options: ['The fourth digit after the decimal point', 'The first digit before the decimal point', 'The second digit after the decimal point', 'The fifth digit after the decimal point'], answer: 2, explanation: 'Yen pairs are quoted to fewer decimals, so a pip is 0.01, the 2nd decimal place.' },
+      { q: 'On a USD-quoted pair such as EUR/USD, about how much is each pip worth on one standard lot?', options: ['$1', '$0.10', '$100', '$10'], answer: 3, explanation: 'A standard lot is 100,000 units: 0.0001 × 100,000 = $10 a pip.' },
+      { q: 'About how much is each pip worth on one mini lot of a USD-quoted pair?', options: ['$10', '$0.10', '$100', '$1'], answer: 3, explanation: 'A mini lot is 10,000 units: 0.0001 × 10,000 = $1 a pip.' },
+      { q: 'You hold two mini lots and the price moves 100 pips in your favour on a USD-quoted pair. About how much is the gain?', options: ['$20', '$1,000', '$200', '$2,000'], answer: 2, explanation: 'Two mini lots are about $2 a pip, so 100 pips is about $200.' },
+      { q: 'What is a sensible way for a beginner to use leverage?', options: ['Set a stop-loss and size the position from a defined risk limit', 'Decide on a stop-loss only after the trade is open', 'Use the maximum buying power on every trade', 'Increase the position size after every losing trade'], answer: 0, explanation: 'Maxing out buying power blows accounts. Decide the stop first and size the trade so a loss stays within your risk limit (1–2%).' },
+      { q: 'What does leverage let a forex trader do, and what is the key risk?', options: ['Control a larger position with less margin, while magnifying losses as well as gains', 'Guarantee a profit if the position is held long enough', 'Skip calculating position size', 'Never lose more than the initial margin, in every situation'], answer: 0, explanation: 'Leverage lets you control more than the margin you put up. Every pip is worth more, in both directions, so risk management is essential.' },
     ] },
 ];
 
