@@ -3,6 +3,7 @@ import { GraduationCap, CheckCircle2, PlayCircle, Lock, Flame, Star } from 'luci
 import { Card, CardHeader, Badge, Progress } from '../ui';
 import { useEntityList } from '../../lib/hooks';
 import { useCurriculum } from '../university/useCurriculum';
+import { useAuth } from '../../lib/AuthContext';
 import LessonViewer from '../university/LessonViewer';
 import { cn } from '../../lib/utils';
 
@@ -11,6 +12,7 @@ export default function NSELearningHub({ tracks = ['nse', 'fund'] }) {
   const { data: progress = [] } = useEntityList('LearningProgress');
   const { data: profiles = [] } = useEntityList('LearningProfile');
   const { tracks: allTracks, lessons } = useCurriculum();
+  const { isAdmin } = useAuth();
   const [openSlug, setOpenSlug] = useState(null);
   const done = new Set(progress.filter((p) => p.status === 'completed').map((p) => p.lesson_id));
   const prof = profiles[0];
@@ -43,16 +45,19 @@ export default function NSELearningHub({ tracks = ['nse', 'fund'] }) {
             <div className="grid gap-px bg-slate-800/50 sm:grid-cols-2">
               {ls.map((l, i) => {
                 const isDone = done.has(l.slug);
-                const locked = i > 0 && !done.has(ls[i - 1].slug) && !isDone;
+                // Learners unlock lessons in order; admins can open any lesson to check its content.
+                const gated = i > 0 && !done.has(ls[i - 1].slug) && !isDone;
+                const locked = gated && !isAdmin;
                 return (
-                  <button key={l.slug} disabled={locked} onClick={() => setOpenSlug(l.slug)} className={cn('flex items-center gap-3 bg-surface p-4 text-left transition', locked ? 'cursor-not-allowed opacity-50' : 'hover:bg-surface-2')}>
-                    <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-full border', isDone ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400' : locked ? 'border-slate-800 text-slate-600' : 'border-blue-500/40 bg-blue-500/10 text-blue-400')}>
-                      {isDone ? <CheckCircle2 className="h-4 w-4" /> : locked ? <Lock className="h-3.5 w-3.5" /> : <PlayCircle className="h-4 w-4" />}
+                  <button key={l.slug} disabled={locked} onClick={() => setOpenSlug(l.slug)} title={gated && isAdmin ? 'Locked for learners until the previous lesson is complete. As an admin you can open it.' : undefined}
+                    className={cn('flex items-center gap-3 bg-surface p-4 text-left transition', locked ? 'cursor-not-allowed opacity-50' : 'hover:bg-surface-2')}>
+                    <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-full border', isDone ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400' : gated ? 'border-slate-700 text-slate-500' : 'border-blue-500/40 bg-blue-500/10 text-blue-400')}>
+                      {isDone ? <CheckCircle2 className="h-4 w-4" /> : gated ? <Lock className="h-3.5 w-3.5" /> : <PlayCircle className="h-4 w-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-medium text-slate-100">{l.title}</p>
                       {l.summary && <p className="line-clamp-2 text-2xs text-slate-400">{l.summary}</p>}
-                      <p className="text-2xs text-slate-500">{l.minutes} min · {l.level}</p>
+                      <p className="text-2xs text-slate-500">{l.minutes} min · {l.level}{gated && isAdmin ? ' · locked for learners' : ''}</p>
                     </div>
                     <Badge tone={isDone ? 'emerald' : 'slate'}>+{l.xp} XP</Badge>
                   </button>
