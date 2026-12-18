@@ -1,77 +1,35 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ComposedChart, Line, XAxis, YAxis, ResponsiveContainer, ReferenceArea, CartesianGrid } from 'recharts';
-import { GraduationCap, BookOpen, Dumbbell, BookMarked, Microscope, ArrowUp, ArrowDown, RotateCcw, ExternalLink, Trophy, Plus, ShieldCheck, Settings2 } from 'lucide-react';
-import { Card, CardHeader, PageHeader, Tabs, Badge, Button, Input, Select, Field } from '../components/ui';
+import { GraduationCap, BookOpen, Dumbbell, BookMarked, Microscope, ExternalLink, Plus, ShieldCheck, Settings2 } from 'lucide-react';
+import { Card, PageHeader, Tabs, Badge, Button, Input, Select, Field } from '../components/ui';
 import NSELearningHub from '../components/nse/NSELearningHub';
 import ManageSection from '../components/university/admin/ManageSection';
 import { PLAYBOOKS } from '../components/university/curriculum';
 import { DRILLS } from '../lib/lessonSchema';
-import { generateHistory } from '../components/market/priceEngine';
-import { NSE_STOCKS } from '../components/nse/nseData';
+import PriceActionDrill from '../components/university/practice/PriceActionDrill';
 import { useEntityList, useEntityMutations } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
 import { cn } from '../lib/utils';
 
-function PracticeSection() {
-  const [round, setRound] = useState(() => newRound());
-  const [guess, setGuess] = useState(null);
-  const [score, setScore] = useState({ right: 0, total: 0 });
-  function newRound() {
-    const s = NSE_STOCKS[Math.floor(Math.random() * NSE_STOCKS.length)];
-    const hist = generateHistory(s.ticker);
-    const end = 60 + Math.floor(Math.random() * (hist.length - 80));
-    return { ticker: s.ticker, name: s.name, data: hist.slice(end - 60, end + 10).map((c, i) => ({ i, close: c.close })), split: 59 };
-  }
-  const { data, split } = round;
-  const outcome = data.at(-1).close > data[split].close ? 'up' : 'down';
-  const shown = guess ? data : data.slice(0, split + 1);
-  const pick = (g) => { setGuess(g); setScore((s) => ({ right: s.right + (g === outcome ? 1 : 0), total: s.total + 1 })); };
-  const move = ((data.at(-1).close - data[split].close) / data[split].close) * 100;
+function PracticeSection({ drill, setDrill }) {
+  const chips = [{ value: '', label: 'Free practice' }, ...DRILLS];
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-      <Card>
-        <CardHeader label="Price-action drill" title={guess ? `${round.ticker} · ${round.name}` : 'Mystery NSE stock'} icon={Dumbbell} iconTone="text-amber-400" actions={<Badge tone="slate">60 days shown → predict next 10</Badge>} />
-        <div className="h-[340px] p-4">
-          <ResponsiveContainer>
-            <ComposedChart data={shown}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="i" hide domain={[0, 69]} type="number" />
-              <YAxis domain={['auto', 'auto']} orientation="right" tickLine={false} axisLine={false} width={50} />
-              {guess && <ReferenceArea x1={split} x2={69} fill={outcome === 'up' ? '#10b981' : '#f43f5e'} fillOpacity={0.08} />}
-              <Line dataKey="close" stroke="#60a5fa" strokeWidth={2} dot={false} isAnimationActive={!!guess} />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 border-t border-slate-800/70 p-4">
-          {!guess ? (
-            <>
-              <p className="text-xs text-slate-400">Where does price go over the next 10 sessions?</p>
-              <div className="ml-auto flex gap-2">
-                <Button variant="success" icon={ArrowUp} onClick={() => pick('up')}>Higher</Button>
-                <Button variant="danger" icon={ArrowDown} onClick={() => pick('down')}>Lower</Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <Badge tone={guess === outcome ? 'emerald' : 'rose'}>{guess === outcome ? 'Correct' : 'Missed'}</Badge>
-              <p className="text-xs text-slate-300">{round.ticker} moved <span className={cn('num font-semibold', move >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{move >= 0 ? '+' : ''}{move.toFixed(2)}%</span>. What did the structure tell you?</p>
-              <Button className="ml-auto" variant="primary" icon={RotateCcw} onClick={() => { setRound(newRound()); setGuess(null); }}>Next chart</Button>
-            </>
-          )}
-        </div>
-      </Card>
-      <Card className="p-5 text-center">
-        <Trophy className="mx-auto h-8 w-8 text-amber-400" />
-        <p className="label mt-3">Session accuracy</p>
-        <p className="num mt-1 text-4xl font-bold text-slate-50">{score.total ? Math.round((score.right / score.total) * 100) : 0}%</p>
-        <p className="num mt-1 text-xs text-slate-500">{score.right} / {score.total} correct</p>
-        <p className="mt-5 text-left text-xs leading-relaxed text-slate-400">Random guessing scores ~50%. Above 60% over 30+ charts suggests you read structure well. Focus on trend, higher lows, and where price sits relative to recent ranges.</p>
-      </Card>
+    <div className="space-y-4">
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Drills">
+        {chips.map((d) => {
+          const on = (drill || '') === d.value;
+          return (
+            <button key={d.value || 'free'} type="button" role="tab" aria-selected={on} onClick={() => setDrill(d.value)}
+              className={cn('shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors', on ? 'border-primary bg-primary text-primary-fg' : 'border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-100')}>
+              {d.label}
+            </button>
+          );
+        })}
+      </div>
+      <PriceActionDrill key={drill || 'free'} drill={drill} />
     </div>
   );
 }
-
 function PlaybookSection() {
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -160,6 +118,7 @@ export default function TradingUniversity() {
   const tab = TABS.includes(asked) && (asked !== 'manage' || isAdmin) ? asked : 'learn';
   const drill = params.get('drill');
   const setTab = (t) => setParams(t === 'learn' ? {} : { tab: t }, { replace: true });
+  const setDrill = (d) => setParams(d ? { tab: 'practice', drill: d } : { tab: 'practice' }, { replace: true });
   const tabs = [
     { value: 'learn', label: 'Curriculum', icon: BookOpen }, { value: 'practice', label: 'Practice', icon: Dumbbell },
     { value: 'playbooks', label: 'Playbooks', icon: BookMarked }, { value: 'research', label: 'Research', icon: Microscope },
@@ -171,14 +130,8 @@ export default function TradingUniversity() {
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       <div key={tab} className="animate-fadeUp space-y-4">
         {tab === 'learn' && <><GoalCard /><NSELearningHub tracks="all" /></>}
-        {tab === 'practice' && <>
-          {drill && (
-            <Card className="border-purple-500/30 p-4 text-xs text-slate-300">
-              The <span className="font-semibold text-slate-100">{DRILLS.find((d) => d.value === drill)?.label || drill}</span> drill is coming soon. Until then, practise reading structure on the chart below.
-            </Card>
-          )}
-          <PracticeSection />
-        </>}
+        {tab === 'practice' && <PracticeSection drill={DRILLS.some((d) => d.value === drill) ? drill : ''} setDrill={setDrill} />}
+
         {tab === 'playbooks' && <PlaybookSection />}
         {tab === 'research' && <ResearchSection />}
         {tab === 'manage' && isAdmin && <ManageSection />}

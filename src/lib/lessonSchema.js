@@ -17,7 +17,7 @@ export const SOURCE_KINDS = ['youtube', 'article', 'notes', 'book'];
 export const TRACK_COLORS = ['emerald', 'rose', 'blue', 'amber', 'cyan', 'purple'];
 export const TRACK_PATHS = ['nse', 'forex', 'both'];
 export const ANNOTATION_KINDS = ['zone', 'line', 'point', 'arrow', 'label'];
-/** Practice drills an "apply" block can open (built in Phase 3; until then they open the Practice tab). */
+/** Practice drills an "apply" block can open: each is a preset of the price-action drill (components/university/practice/presets.js). */
 export const DRILLS = [
   { value: 'position-sizing', label: 'Position sizing' },
   { value: 'market-structure', label: 'Market structure' },
