@@ -242,6 +242,16 @@ export const LESSONS = [
   { id: 'fx-4', sources: FX_COURSE_SOURCES, track: 'fx', title: 'Forex Foundations recap', minutes: 6, xp: 150, level: 'Beginner',
     summary: 'A one-page review of pairs, pips, lots, pip value and leverage, with a 10-question review quiz.',
     sections: [
+      { h: 'The big picture', blocks: [
+        { type: 'text', text: 'Everything in this track on one map. Each branch builds on the one before: you need pips to value a lot, and lot value to size a trade safely.' },
+        { type: 'mindmap', title: 'Forex Foundations', caption: 'Summary of the Forex Trading For Beginners (Full Course) video, as taught in lessons 1 to 3.', branches: [
+          { title: 'Forex & currency pairs', items: ['The largest financial market: about **$9.5 trillion a day** (BIS, 2025)', 'You trade one currency **against another**, as a pair', '**Base** currency first (always worth 1), **quote** currency second', 'EUR/USD at 1.0878: **$1.0878 buys €1**', 'Majors: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CHF'] },
+          { title: 'Pips', items: ['The standard unit for measuring a price move', 'Most pairs: **4th decimal** (0.0001)', 'JPY pairs: **2nd decimal** (0.01)', 'A 5th decimal is a fractional pip, a tenth of a pip', 'EUR/USD 1.0787 → 1.0797 = **10 pips**; USD/JPY 110.90 → 110.96 = **6 pips**'] },
+          { title: 'Lot sizes & pip value', items: ['Standard 100,000 · mini 10,000 · micro 1,000 · nano 100 units', '**$10 · $1 · $0.10 · $0.01** a pip on USD-quoted pairs', '**P/L = pips × pip value × lots**', '100 pips on 1 standard lot of EUR/USD = $1,000', 'Pip value changes when the USD is not the quote currency'] },
+          { title: 'Leverage', items: ['Control a large position with a small **margin**', '$20,000 down on a $100,000 house = **5:1**', 'Common ratios: 1:10, 1:20, 1:50, 1:100', 'Magnifies **losses as well as gains**', 'Margin call: the broker closes positions when your equity runs low'] },
+          { title: 'Risk management', items: ['**Always** use a stop-loss', 'Risk only **1–2%** of your account per trade', 'Pip value needed = (account × risk %) ÷ stop pips', 'Lots need not be round: 0.37 lots is fine', 'Use leverage to hold several small trades, not one big one', 'TradingView\'s position tools do the maths'] },
+        ] },
+      ] },
       { h: 'Pairs & pips', blocks: [
         { type: 'text', text: 'A **currency pair** is the exchange rate between two currencies. The first is the **base** (always worth 1); the second is the **quote**. EUR/USD at 1.0878 means one euro costs 1.0878 US dollars.\n\nA **pip** is the 4th decimal place (0.0001) on most pairs and the 2nd (0.01) on JPY pairs. A 5th decimal (3rd on yen pairs) is a fractional pip, a tenth of a pip.' },
         { type: 'callout', tone: 'tip', title: 'Need a refresher?', text: 'Pairs and pips are covered in full in **Currency pairs & pips**.' },

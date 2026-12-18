@@ -4,7 +4,7 @@ import { CALLOUT_TONES, DRILLS, APPLY_LINKS, ANNOTATION_KINDS, youtubeId, youtub
 
 export const BLOCK_LABELS = {
   text: 'Text', video: 'YouTube video', image: 'Image', chart: 'Chart', callout: 'Callout',
-  example: 'Worked example', takeaways: 'Key takeaways', apply: 'Apply it',
+  example: 'Worked example', takeaways: 'Key takeaways', apply: 'Apply it', mindmap: 'Mind map',
 };
 
 /** A new block of a type, with sensible starting values. */
@@ -18,6 +18,7 @@ export function newBlock(type) {
     case 'example': return { type, title: '', rows: [['', '']], result: '' };
     case 'takeaways': return { type, items: [] };
     case 'apply': return { type, text: '' };
+    case 'mindmap': return { type, title: '', branches: [{ title: '', items: [] }] };
     default: return { type: 'text', text: '' };
   }
 }
@@ -126,6 +127,34 @@ function ExampleFields({ b, set }) {
   );
 }
 
+function MindMapFields({ b, set }) {
+  const branches = b.branches || [];
+  const setBranch = (i, br) => set({ ...b, branches: branches.map((x, j) => (j === i ? br : x)) });
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field label="Central topic"><Input value={b.title || ''} placeholder="Forex Foundations" onChange={(e) => set({ ...b, title: e.target.value })} /></Field>
+        <Field label="Caption"><Input value={b.caption || ''} onChange={(e) => set({ ...b, caption: e.target.value })} /></Field>
+      </div>
+      <p className="label pt-1">Branches</p>
+      {branches.map((br, i) => (
+        <div key={i} className="space-y-2 rounded-lg border border-slate-800 p-2">
+          <div className="flex items-end gap-1">
+            <Field label={`Branch ${i + 1}`} className="min-w-0 flex-1"><Input value={br.title || ''} placeholder="Pips" onChange={(e) => setBranch(i, { ...br, title: e.target.value })} /></Field>
+            <Button variant="ghost" size="icon" disabled={i === 0} onClick={() => set({ ...b, branches: move(branches, i, -1) })} aria-label="Move branch up"><ArrowUp className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" disabled={i === branches.length - 1} onClick={() => set({ ...b, branches: move(branches, i, 1) })} aria-label="Move branch down"><ArrowDown className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" onClick={() => set({ ...b, branches: branches.filter((_, j) => j !== i) })} aria-label="Remove branch"><Trash2 className="h-4 w-4" /></Button>
+          </div>
+          <Field label="Points (one per line)" hint="**bold** and [links](https://…) work">
+            <Textarea rows={3} value={(br.items || []).join('\n')} onChange={(e) => setBranch(i, { ...br, items: e.target.value.split('\n') })} />
+          </Field>
+        </div>
+      ))}
+      <Button size="xs" icon={Plus} disabled={branches.length >= 12} onClick={() => set({ ...b, branches: [...branches, { title: '', items: [] }] })}>Branch</Button>
+    </div>
+  );
+}
+
 /** The form for one block. */
 export function BlockFields({ block: b, onChange: set }) {
   switch (b.type) {
@@ -167,6 +196,7 @@ export function BlockFields({ block: b, onChange: set }) {
           </div>
         </div>
       );
+    case 'mindmap': return <MindMapFields b={b} set={set} />;
     default: return null;
   }
 }

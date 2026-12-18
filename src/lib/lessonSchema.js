@@ -7,7 +7,9 @@
  *           sources: [{ title, url, kind }] }
  */
 
-export const BLOCK_TYPES = ['text', 'video', 'image', 'chart', 'callout', 'example', 'takeaways', 'apply'];
+export const BLOCK_TYPES = ['text', 'video', 'image', 'chart', 'callout', 'example', 'takeaways', 'apply', 'mindmap'];
+/** Block types an AI draft may use (images need a real URL; mind maps are drawn by hand). */
+export const AI_BLOCK_TYPES = BLOCK_TYPES.filter((t) => t !== 'image' && t !== 'mindmap');
 export const CALLOUT_TONES = ['tip', 'warning', 'mistake', 'kenya'];
 export const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 export const STATUSES = ['draft', 'published'];
@@ -130,6 +132,17 @@ export function normalizeBlock(b, errors = [], where = 'block') {
       const link = typeof b.link === 'string' && /^\/[A-Za-z0-9/_-]*$/.test(b.link) ? b.link : null;
       return { type, text: str(b.text, 1000), ...(drill ? { drill } : {}), ...(link ? { link } : {}) };
     }
+    case 'mindmap': {
+      // A central topic with branches; each branch is a title and its points (inline markdown).
+      const branches = (Array.isArray(b.branches) ? b.branches : []).map((br) => {
+        if (!br || typeof br !== 'object') return null;
+        const items = (Array.isArray(br.items) ? br.items : []).map((x) => str(x, 300).trim()).filter(Boolean).slice(0, 12);
+        const title = str(br.title, 120).trim();
+        return title || items.length ? { title: title || 'Branch', items } : null;
+      }).filter(Boolean).slice(0, 12);
+      if (!branches.length) { errors.push(`${where}: a mind map needs at least one branch`); return null; }
+      return { type, title: str(b.title, 120).trim() || 'Mind map', branches, ...(b.caption ? { caption: str(b.caption, 300) } : {}) };
+    }
     default:
       errors.push(`${where}: unknown block type "${str(type, 30)}"`);
       return null;
@@ -236,7 +249,7 @@ export const LESSON_DRAFT_SCHEMA = {
               additionalProperties: false,
               required: ['type'],
               properties: {
-                type: { type: 'string', enum: BLOCK_TYPES.filter((t) => t !== 'image') },
+                type: { type: 'string', enum: AI_BLOCK_TYPES },
                 text: { type: 'string' },
                 url: { type: 'string' },
                 caption: { type: 'string' },

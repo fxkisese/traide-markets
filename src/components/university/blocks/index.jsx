@@ -6,10 +6,12 @@ import CalloutBlock from './CalloutBlock';
 import ExampleBlock from './ExampleBlock';
 import TakeawaysBlock from './TakeawaysBlock';
 import ApplyBlock from './ApplyBlock';
+import MindMapBlock from './MindMapBlock';
 
 export const BLOCK_COMPONENTS = {
   text: TextBlock, video: VideoBlock, image: ImageBlock, chart: ChartBlock,
   callout: CalloutBlock, example: ExampleBlock, takeaways: TakeawaysBlock, apply: ApplyBlock,
+  mindmap: MindMapBlock,
 };
 
 /** A section's blocks, in order. onGo: navigation for "apply" blocks (omit in previews). */
