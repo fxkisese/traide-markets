@@ -6,7 +6,7 @@ import { TRACKS, LESSONS } from './curriculum';
 const bySort = (a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || String(a.slug).localeCompare(String(b.slug));
 
 /** The built-in curriculum in the database shape. Shown whenever the database has no lessons. */
-export const FALLBACK_TRACKS = TRACKS.map(trackFromLegacy);
+export const FALLBACK_TRACKS = TRACKS.map(trackFromLegacy).sort(bySort);
 export const FALLBACK_LESSONS = LESSONS.map(lessonFromLegacy);
 
 /** A database row in the shape the viewer uses (normalized blocks; id and slug kept). */

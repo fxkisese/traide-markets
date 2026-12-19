@@ -214,7 +214,8 @@ export function lessonSaveProblems(lesson, { slugs = [], trackSlugs = [] } = {})
 /** Built-in tracks (curriculum.js) in the database shape. */
 const LEGACY_PATH = { nse: 'nse', fund: 'nse', fx: 'forex' };
 export function trackFromLegacy(t, i = 0) {
-  return { slug: t.id, title: t.title, description: t.desc || '', color: t.color, path: LEGACY_PATH[t.id] || 'both', sort_order: i * 10, status: 'published' };
+  // A track may set sort_order to sit before the others (negative) without renumbering them.
+  return { slug: t.id, title: t.title, description: t.desc || '', color: t.color, path: LEGACY_PATH[t.id] || 'both', sort_order: t.sort_order ?? i * 10, status: 'published' };
 }
 export function lessonFromLegacy(l, i = 0) {
   // Old lessons have no summary: use the first sentence of the first section.

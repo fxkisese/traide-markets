@@ -7,6 +7,9 @@ export const TRACKS = [
   { id: 'fund', title: 'Fundamentals', color: 'cyan', desc: 'Valuing Kenyan companies: earnings, dividends, banks, and macro.' },
   { id: 'psy', title: 'Trading Psychology', color: 'purple', desc: 'FOMO, tilt, discipline, and building a process mindset.' },
   { id: 'fx', title: 'Forex Foundations', color: 'blue', desc: 'Currency pairs, pips, lot sizes, leverage and margin: the maths behind every forex trade.' },
+  // Beginner path: these two come first (negative sort_order) without renumbering the tracks above.
+  { id: 'mkt', title: 'Markets 101', color: 'cyan', sort_order: -20, desc: 'Start here: who you trade against, bid and ask, order types, sessions in Kenyan time, and what you can trade.' },
+  { id: 'safe', title: 'Stay Safe', color: 'rose', sort_order: -10, desc: 'Check a broker is CMA-licensed and spot the scams that target Kenyan traders.' },
 ];
 
 const FX_COURSE_VIDEO = 'https://youtu.be/Xb4KWuHmHBQ';
@@ -278,6 +281,160 @@ export const LESSONS = [
       { q: 'You hold two mini lots and the price moves 100 pips in your favour on a USD-quoted pair. About how much is the gain?', options: ['$20', '$1,000', '$200', '$2,000'], answer: 2, explanation: 'Two mini lots are about $2 a pip, so 100 pips is about $200.' },
       { q: 'What is a sensible way for a beginner to use leverage?', options: ['Set a stop-loss and size the position from a defined risk limit', 'Decide on a stop-loss only after the trade is open', 'Use the maximum buying power on every trade', 'Increase the position size after every losing trade'], answer: 0, explanation: 'Maxing out buying power blows accounts. Decide the stop first and size the trade so a loss stays within your risk limit (1–2%).' },
       { q: 'What does leverage let a forex trader do, and what is the key risk?', options: ['Control a larger position with less margin, while magnifying losses as well as gains', 'Guarantee a profit if the position is held long enough', 'Skip calculating position size', 'Never lose more than the initial margin, in every situation'], answer: 0, explanation: 'Leverage lets you control more than the margin you put up. Every pip is worth more, in both directions, so risk management is essential.' },
+    ] },
+
+  // ---------------- MARKETS 101 ----------------
+  // Level 1 of the beginner path: what happens around a trade before any analysis.
+  { id: 'mkt-1', track: 'mkt', title: 'What a market is, and who is on the other side', minutes: 7, xp: 150, level: 'Beginner',
+    summary: 'Every trade needs a buyer and a seller. Who those other traders are, and how your broker fills your order.',
+    sections: [
+      { h: 'Buyers meet sellers', blocks: [
+        { type: 'text', text: 'A **market** is anywhere buyers and sellers agree on a price. Every trade has two sides: for you to buy, someone has to sell to you, and the other way round.\n\nPrice moves when one side is more eager than the other. If more people want to buy at the current price than want to sell, buyers have to offer more, and the price rises. That is all a chart shows: the result of that tug of war, minute by minute.' },
+        { type: 'callout', tone: 'tip', title: 'No one knows what happens next', text: 'For every buyer who thinks the price will rise, there is a seller who is happy to sell at that price. Both cannot be right. Trading is about managing that uncertainty, not removing it.' },
+      ] },
+      { h: 'Who you are trading against', blocks: [
+        { type: 'text', text: 'Most of the money in markets does not belong to people like you. The main players are:\n\n- **Central banks**, such as the US Federal Reserve and the Central Bank of Kenya. They set interest rates and sometimes buy or sell their own currency.\n- **Commercial and investment banks**. They trade with each other in the interbank market, which carries most forex volume.\n- **Funds and institutions**: pension funds, hedge funds and asset managers moving very large amounts.\n- **Companies** that need foreign currency for real business, not for profit.\n- **Retail traders**: individuals trading through a broker. You are here.' },
+        { type: 'callout', tone: 'kenya', title: 'A Kenyan example', text: 'A Nairobi importer paying a supplier in China needs US dollars, so it sells shillings and buys dollars. Many importers doing that in the same month is real demand for dollars, and it is one reason USD/KES moves.' },
+        { type: 'text', text: 'Banks and funds have better data, faster systems and far more money. You will not beat them at speed or size. What you can do is be **patient, selective and disciplined about risk**, which large players often cannot be.' },
+      ] },
+      { h: 'How your order gets filled', blocks: [
+        { type: 'text', text: 'You never reach the market directly. You trade through a **broker**, which fills your order in one of two ways:\n\n- **The broker takes the other side itself.** This is a dealing desk or market maker. If you win, the broker pays you out of its own money.\n- **The broker passes your order on** to banks and other liquidity providers, and earns from the spread or a commission.\n\nBoth models can be legitimate. What matters is that the broker is **licensed**, tells you how it fills orders, and pays out withdrawals.' },
+        { type: 'callout', tone: 'warning', title: 'You usually do not own anything', text: 'Most retail forex, gold and index trading uses **CFDs** (contracts for difference). You hold a contract that pays the change in price. You do not own the currency, the gold or the shares. That is different from buying NSE shares, which sit in your own CDS account.' },
+        { type: 'takeaways', items: ['A market is buyers and sellers agreeing a price; price moves when one side is more eager.', 'Banks, funds, central banks and companies move most of the money. Retail traders are small.', 'Your broker either takes the other side of your trade or passes it on to liquidity providers.', 'Most retail forex and index trading is in CFDs: you trade the price change, you do not own the asset.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'Why does a price rise?', options: ['More traders want to buy at the current price than want to sell', 'The broker decides to raise it', 'Because it fell yesterday', 'Prices rise at the start of each session'], answer: 0, explanation: 'When buyers are more eager than sellers, they have to pay more to get filled, which lifts the price.' },
+      { q: 'Which group moves the most money in the forex market?', options: ['Retail traders', 'Signal groups', 'Banks trading in the interbank market', 'Stock exchanges'], answer: 2, explanation: 'Most forex volume is traded between banks. Retail traders are a small share.' },
+      { q: 'A broker that takes the other side of your trade itself is called…', options: ['A market maker (dealing desk)', 'A central bank', 'A clearing house', 'A money manager'], answer: 0, explanation: 'A market maker fills your order from its own book. The alternative is passing it on to liquidity providers.' },
+      { q: 'You buy a gold CFD. What do you own?', options: ['Physical gold stored for you', 'A share in a gold mine', 'A gold-backed bond', 'A contract that pays the change in the gold price'], answer: 3, explanation: 'A CFD is a contract on the price change. You never own the underlying gold.' },
+    ] },
+  { id: 'mkt-2', track: 'mkt', title: 'Bid, ask, spread & order types', minutes: 9, xp: 150, level: 'Beginner',
+    summary: 'The two prices on every quote, what the spread costs you, and which order to use for each plan.',
+    sections: [
+      { h: 'Two prices, not one', blocks: [
+        { type: 'text', text: 'Every quote has two prices:\n\n- The **bid** is the price you can **sell** at.\n- The **ask** (or offer) is the price you can **buy** at. It is always a little higher.\n\nThe gap between them is the **spread**. It is the broker\'s or market\'s fee for filling you immediately.' },
+        { type: 'example', title: 'EUR/USD quoted 1.0850 / 1.0852', rows: [['Bid (you sell at)', '1.0850'], ['Ask (you buy at)', '1.0852'], ['Spread', '0.0002 = 2 pips']], result: 'A buy opened at 1.0852 starts 2 pips down, because it can only be sold at 1.0850' },
+        { type: 'example', title: 'What a 2-pip spread costs', rows: [['1 micro lot ($0.10 a pip)', '$0.20 a trade'], ['1 mini lot ($1 a pip)', '$2 a trade'], ['1 standard lot ($10 a pip)', '$20 a trade'], ['20 mini-lot trades a week', 'about $40 a week']], result: 'Small on one trade, large if you trade often' },
+        { type: 'callout', tone: 'warning', title: 'When spreads widen', text: 'Spreads get much wider around big news releases, in quiet hours, and at the daily rollover (around midnight to 1 a.m. Kenyan time). A stop placed close to price can be hit by the spread alone.' },
+      ] },
+      { h: 'The main order types', blocks: [
+        { type: 'text', text: '- **Market order**: buy or sell **now** at the best price available.\n- **Limit order**: buy **below** or sell **above** the current price. It fills only at your price or better.\n- **Stop order**: buy **above** or sell **below** the current price. It triggers when price reaches your level, for example on a breakout.\n- **Stop-loss**: closes your trade at a set loss.\n- **Take-profit**: closes your trade at a set profit.' },
+        { type: 'example', title: 'EUR/USD is at 1.0850. Which order?', rows: [['Buy right now', 'Market buy'], ['Buy only if price dips to 1.0800', 'Buy limit at 1.0800'], ['Buy only if price breaks above 1.0900', 'Buy stop at 1.0900'], ['Get out if wrong at 1.0780', 'Stop-loss at 1.0780'], ['Bank profit at 1.0990', 'Take-profit at 1.0990']], result: 'Limit = a better price. Stop = confirmation that price is moving your way.' },
+        { type: 'callout', tone: 'mistake', title: 'A stop-loss is not a guaranteed price', text: 'When your stop is hit it becomes a market order. In a fast market, or when price gaps over the weekend, it can fill worse than your level. This is called **slippage**. Size your trades so a little slippage does not hurt.' },
+        { type: 'apply', text: 'Plan a few practice trades with an entry, a stop and a target, and see each result in R.', drill: 'r-multiple' },
+        { type: 'takeaways', items: ['You buy at the ask and sell at the bid.', 'Spread = ask − bid. Every trade starts down by the spread.', 'Limit orders get a better price; stop orders wait for price to move your way.', 'Always set a stop-loss, and expect some slippage in fast markets.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'GBP/USD is quoted 1.2700 / 1.2703. At which price do you buy?', options: ['1.2700', '1.2703', '1.27015', 'Whichever you choose'], answer: 1, explanation: 'You buy at the ask, the higher price: 1.2703.' },
+      { q: 'What is the spread on that quote?', options: ['3 pips', '0.3 pips', '30 pips', '1.2703 pips'], answer: 0, explanation: '1.2703 − 1.2700 = 0.0003, which is 3 pips.' },
+      { q: 'EUR/USD is at 1.0850 and you want to buy only if it falls to 1.0820. Which order?', options: ['Buy stop at 1.0820', 'Market buy', 'Buy limit at 1.0820', 'Sell limit at 1.0820'], answer: 2, explanation: 'Buying below the current price is a limit order.' },
+      { q: 'You want to buy only if price breaks above resistance at 1.0900. Which order?', options: ['Buy limit at 1.0900', 'Sell stop at 1.0900', 'Take-profit at 1.0900', 'Buy stop at 1.0900'], answer: 3, explanation: 'Buying above the current price, once it gets there, is a stop order.' },
+      { q: 'Your stop-loss is at 1.0780, but price gaps over the weekend and your trade closes at 1.0760. What happened?', options: ['The broker made an error', 'Slippage: a triggered stop fills at the next available price', 'Your stop was a limit order', 'The spread was negative'], answer: 1, explanation: 'A triggered stop becomes a market order and fills at the next price available, which can be worse in a gap.' },
+    ] },
+  { id: 'mkt-3', track: 'mkt', title: 'Trading sessions in Kenyan time', minutes: 8, xp: 150, level: 'Beginner',
+    summary: 'When Tokyo, London and New York open in Kenya, which pairs move when, and how to pick a session that fits your day.',
+    sections: [
+      { h: 'A market that follows the sun', blocks: [
+        { type: 'text', text: 'Forex trades 24 hours a day from Monday to Friday. Trading passes from one financial centre to the next: **Asia, then London, then New York**.\n\nKenya runs on **East Africa Time (EAT, UTC+3)** all year and never changes its clocks. London and New York do change theirs, so their opening times **move by an hour** in Kenyan time between summer and winter.' },
+        { type: 'example', title: 'Session times in Kenya (EAT), approximate', rows: [['Forex week opens', 'about midnight to 1 a.m., Monday'], ['Tokyo', 'about 03:00 to 12:00'], ['London opens', '10:00 in UK summer time (late Mar to late Oct) · 11:00 the rest of the year'], ['New York opens (forex)', '15:00 in US summer time (mid-Mar to early Nov) · 16:00 the rest of the year'], ['US stock market opens', '16:30 in US summer time · 17:30 the rest of the year'], ['London closes', 'about 18:00 in UK summer time · 19:00 the rest of the year'], ['NSE, for comparison', '09:00 to 15:00']], result: 'In December: London from 11:00, New York from 16:00 Kenyan time' },
+        { type: 'callout', tone: 'tip', title: 'The clock-change weeks', text: 'The US changes its clocks two to three weeks before the UK in March, and about a week after it in autumn. In those weeks the gap between London and New York is an hour shorter. Check a session clock or your platform during those weeks.' },
+      ] },
+      { h: 'Which pairs move when', blocks: [
+        { type: 'example', title: 'What usually moves in each session', rows: [['Asian session', 'JPY, AUD and NZD pairs; often quiet ranges'], ['London', 'EUR, GBP and CHF pairs; the most volume, often sets the day\'s direction'], ['New York', 'USD pairs, gold and US indices; major US data at 15:30 or 16:30 Kenyan time'], ['London and New York overlap', 'the busiest, most liquid window of the day']], result: 'Most big moves come in the London session and the London–New York overlap' },
+        { type: 'text', text: 'The **London–New York overlap** runs from about **15:00 to 18:00** Kenyan time in summer and **16:00 to 19:00** in winter. Volume is highest then, spreads are usually tightest, and price moves the most.\n\nLate in the New York afternoon and before Tokyo opens, the market thins out. Spreads widen and moves are often random.' },
+      ] },
+      { h: 'Pick a session that fits your day', blocks: [
+        { type: 'callout', tone: 'kenya', title: 'Kenya\'s time zone is an advantage', text: 'The London open lands in your late morning and the New York open in your afternoon. You do not need to trade at 3 a.m. Pick one session that fits around work or school, and learn how your pairs behave in it.' },
+        { type: 'callout', tone: 'mistake', title: 'Trading the quiet hours', text: 'Late-night trades after New York closes face wide spreads and little movement. Being awake is not a reason to trade.' },
+        { type: 'apply', text: 'Write down the one session you will trade and the pairs you will watch in it.', link: '/Checklist' },
+        { type: 'takeaways', items: ['Kenya is on EAT (UTC+3) all year; London and New York open an hour later in Kenyan time in winter.', 'London opens at 10:00 or 11:00 EAT; New York forex opens at 15:00 or 16:00 EAT.', 'The London–New York overlap is the busiest window of the day.', 'Choose one session that fits your day and stick to it.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'In December, about what time in Kenya does the London session open?', options: ['08:00', '10:00', '11:00', '14:00'], answer: 2, explanation: 'In winter London is on UTC+0, three hours behind Kenya, so its 08:00 open is 11:00 EAT.' },
+      { q: 'Why does the London open move between 10:00 and 11:00 Kenyan time during the year?', options: ['The UK changes its clocks and Kenya does not', 'Kenya changes its clocks', 'Brokers choose different hours each month', 'It depends on the pair'], answer: 0, explanation: 'Kenya stays on UTC+3. The UK moves to summer time in March and back in October.' },
+      { q: 'Which window is usually the busiest and most liquid?', options: ['The London–New York overlap', 'Just after the New York close', 'Sunday evening', 'The middle of the Asian session'], answer: 0, explanation: 'Two of the largest centres are open at once, so volume is highest and spreads are tightest.' },
+      { q: 'Which pairs are usually most active in the Asian session?', options: ['EUR/GBP and EUR/CHF', 'USD/CAD only', 'None: forex is closed then', 'JPY, AUD and NZD pairs'], answer: 3, explanation: 'Japanese, Australian and New Zealand markets are open then, so their currencies move most.' },
+      { q: 'A US data release is at 08:30 New York time in January. When is that in Kenya?', options: ['14:30', '15:30', '16:30', '17:30'], answer: 2, explanation: 'In winter New York is UTC−5, eight hours behind Kenya: 08:30 + 8 = 16:30 EAT.' },
+    ] },
+  { id: 'mkt-4', track: 'mkt', title: 'What you can trade: forex, gold, indices & stocks', minutes: 9, xp: 150, level: 'Beginner',
+    summary: 'How gold, stock indices and shares differ from currency pairs, and why you must read the contract specification first.',
+    sections: [
+      { h: 'Forex and gold', blocks: [
+        { type: 'text', text: '**Forex** is covered in full in the Forex Foundations track: pairs, pips, lots and leverage.\n\n**Gold** is quoted as **XAU/USD**: US dollars per troy ounce. Many brokers set one lot at **100 ounces**, so a $1 move in the gold price is worth $100 on one lot. Gold moves many dollars a day, so it can win or lose money much faster than EUR/USD at the same lot size.' },
+        { type: 'example', title: '0.10 lots of gold (10 ounces on a 100-ounce contract)', rows: [['Gold moves', '$15'], ['Ounces held', '10'], ['Profit or loss', '$15 × 10']], result: '$150 on a move that can happen within hours' },
+        { type: 'callout', tone: 'warning', title: '"Pips" on gold mean different things', text: 'Brokers do not agree on what a pip is for gold. Measure gold moves in **dollars**, and check your broker\'s contract size before you size a trade.' },
+      ] },
+      { h: 'Stock indices', blocks: [
+        { type: 'text', text: 'An **index** tracks a basket of large companies. Common ones on retail platforms:\n\n- **US30**: the Dow Jones (30 large US companies)\n- **US500**: the S&P 500\n- **NAS100**: the Nasdaq 100 (mostly technology)\n- **GER40**: Germany\'s DAX\n\nYou trade them as CFDs, priced in **points**. The money per point depends on your broker\'s contract size. They move most when their home market is open: US indices from the US stock open (16:30 or 17:30 Kenyan time).' },
+      ] },
+      { h: 'Shares: owning versus trading the price', blocks: [
+        { type: 'example', title: 'NSE shares compared with a CFD on a US stock', rows: [['Do you own the shares?', 'NSE: yes, in your CDS account · CFD: no'], ['Dividends', 'NSE: paid to you · CFD: a cash adjustment, if any'], ['Leverage', 'NSE: none · CFD: yes, so losses are magnified'], ['Holding costs', 'NSE: none after buying · CFD: overnight financing charges'], ['Trading hours', 'NSE: 09:00–15:00 · US stocks: 16:30 or 17:30 to 23:00 or 00:00']], result: 'Owning a share is investing; a CFD is a leveraged bet on its price' },
+        { type: 'callout', tone: 'mistake', title: 'Trading before reading the specification', text: 'Every instrument has a **contract specification**: contract size, value per point, trading hours, spread and overnight swap. Read it before your first trade. The same 0.10 lots can be worth a few cents or many dollars per point.' },
+        { type: 'text', text: 'The same rule applies to every instrument: decide where you are wrong, work out what that costs in money, and size the trade so that loss is 1–2% of your account.' },
+        { type: 'apply', text: 'Practise sizing a trade from your account, risk % and stop distance.', drill: 'position-sizing' },
+        { type: 'takeaways', items: ['Gold is quoted in dollars per ounce; on a 100-ounce lot, $1 is $100.', 'Indices like US30 and NAS100 are traded as CFDs in points.', 'NSE shares are owned in your CDS account; stock CFDs are leveraged contracts on the price.', 'Read the contract specification before trading anything new.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'One lot of gold is 100 ounces. Gold rises $8. What is the profit on 0.5 lots?', options: ['$4', '$40', '$400', '$800'], answer: 2, explanation: '0.5 lots = 50 ounces. 50 × $8 = $400.' },
+      { q: 'What does NAS100 track?', options: ['100 Kenyan companies', 'The Nasdaq 100, mostly US technology companies', 'The 100 largest currency pairs', 'A basket of 100 commodities'], answer: 1, explanation: 'NAS100 is the Nasdaq 100 index of large US companies, weighted towards technology.' },
+      { q: 'You buy Safaricom shares through a CDS account. What do you have?', options: ['Ownership of the shares, with dividends paid to you', 'A CFD on Safaricom', 'A leveraged contract with overnight charges', 'An option to buy later'], answer: 0, explanation: 'NSE shares in your CDS account are yours, with shareholder rights and dividends.' },
+      { q: 'Before trading a new instrument, what should you read first?', options: ['A signal group', 'Yesterday\'s news headlines', 'Its all-time high', 'Its contract specification'], answer: 3, explanation: 'The specification tells you contract size, value per point, hours and costs, which you need to size the trade.' },
+      { q: 'Why can gold lose money faster than EUR/USD at the same lot size?', options: ['Gold has no spread', 'Gold moves many dollars a day, and each dollar is worth a lot per lot', 'Gold only trades at night', 'Gold cannot have a stop-loss'], answer: 1, explanation: 'A typical gold day is many dollars of movement, and on a 100-ounce lot each dollar is $100.' },
+    ] },
+
+  // ---------------- STAY SAFE ----------------
+  { id: 'safe-1', track: 'safe', title: 'Is your broker licensed? Checking with the CMA', minutes: 6, xp: 150, level: 'Beginner',
+    summary: 'Why a licence matters, how to check a broker on the Capital Markets Authority register, and the warning signs.',
+    sections: [
+      { h: 'Why the licence matters', blocks: [
+        { type: 'text', text: 'In Kenya, the **Capital Markets Authority (CMA)** licenses online forex brokers, stockbrokers, investment advisers and fund managers. A licensed firm is supervised: it must meet rules on capital, how it holds client money, and how it handles complaints.\n\nAn unlicensed firm answers to no one in Kenya. If it refuses a withdrawal or disappears, you have very little you can do.' },
+        { type: 'callout', tone: 'warning', title: '"Regulated" is not the same as "licensed in Kenya"', text: 'Many brokers advertise a registration in a small offshore jurisdiction. That can offer far less protection than a CMA licence. Check **who** regulates the company, not just that the word "regulated" appears.' },
+      ] },
+      { h: 'How to check a broker', blocks: [
+        { type: 'text', text: '1. Find the broker\'s **full legal company name**. It is usually at the bottom of the website or in the client agreement.\n2. Go to the **CMA website (cma.or.ke)** and open the list of licensed market intermediaries. Online forex brokers have their own category.\n3. Match the **exact company name**, not just the brand or logo. Fraudsters copy the names and logos of real firms ("clone firms").\n4. Search the CMA site for **investor alerts and warnings** about the name.\n5. Contact the broker using the details on the **CMA register**, not the phone number or link in the message you received.' },
+        { type: 'callout', tone: 'kenya', title: 'If something goes wrong', text: 'You can complain to the CMA about a licensed firm through its website. For fraud, report to the police as well. Keep every receipt, screenshot and message.' },
+        { type: 'apply', text: 'Look up the broker you use, or plan to use, on the CMA register today. Write down its exact licensed name.' },
+        { type: 'takeaways', items: ['The CMA licenses online forex brokers in Kenya.', 'Check the exact legal company name on cma.or.ke, not the brand.', 'An offshore registration is not a CMA licence.', 'Contact a firm only through the details on the official register.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'Which body licenses online forex brokers in Kenya?', options: ['The Capital Markets Authority (CMA)', 'The Central Bank of Kenya', 'The Nairobi Securities Exchange', 'Kenya Revenue Authority'], answer: 0, explanation: 'Online forex brokers are licensed and supervised by the CMA.' },
+      { q: 'When checking a broker on the CMA register, what should you match?', options: ['Its logo', 'Its Instagram follower count', 'Its advertised returns', 'Its exact legal company name'], answer: 3, explanation: 'Clone firms copy brands and logos. The legal company name on the register is what counts.' },
+      { q: 'A broker says it is "fully regulated" by an offshore authority. What does that tell you?', options: ['It holds a CMA licence', 'Your money is guaranteed', 'Not much: check who the regulator is and what protection it gives', 'It cannot be a scam'], answer: 2, explanation: 'An offshore registration can give far less protection than a CMA licence.' },
+      { q: 'You get a call from someone claiming to be from a licensed broker. How should you reply?', options: ['Call back on the number they gave you', 'Contact the broker using the details on the CMA register', 'Send your login so they can check your account', 'Pay a fee to verify'], answer: 1, explanation: 'Use only the contact details on the official register, so you know you are talking to the real firm.' },
+    ] },
+  { id: 'safe-2', track: 'safe', title: 'Common scams: account managers, signal groups & guaranteed returns', minutes: 8, xp: 150, level: 'Beginner',
+    summary: 'The scams that target new traders in Kenya, the maths that exposes them, and what to do if you are approached.',
+    sections: [
+      { h: 'The "account manager"', blocks: [
+        { type: 'text', text: 'Someone on WhatsApp, Telegram or Instagram offers to **trade your account for you** and share the profits. They ask for your login and password, or for money sent to them directly, often to a personal M-Pesa number.\n\nOnce they have it, the money is gone, or they "trade" it to zero and ask for a top-up.' },
+        { type: 'callout', tone: 'mistake', title: 'Never share your trading password', text: 'No legitimate broker, educator or adviser needs your password. People who manage other people\'s money in Kenya must be licensed by the CMA, and they work under a written agreement. They do not take deposits to a personal phone number.' },
+      ] },
+      { h: 'Paid signal groups', blocks: [
+        { type: 'text', text: '"VIP signal" groups sell trade calls for a monthly fee. What you usually see:\n\n- Screenshots of winning trades, never the losing ones.\n- Pressure to join now ("only 5 slots left").\n- Links to open an account with a particular broker.\n\nMany group owners earn a **commission from the broker on every trade you place**. They get paid when you trade more, whether you win or lose.' },
+        { type: 'callout', tone: 'tip', title: 'Ask for the full record', text: 'Ask for every trade over the past six months, losses included, independently verified. Genuine traders can show one. Scammers change the subject.' },
+      ] },
+      { h: 'Guaranteed returns', blocks: [
+        { type: 'text', text: 'Any offer of a **fixed or guaranteed return** from trading is a red flag. Markets do not pay a fixed amount. Run the numbers on a typical promise:' },
+        { type: 'example', title: '"10% a week, guaranteed"', rows: [['After 1 month', 'KES 10,000 → about KES 14,600'], ['After 6 months', 'about KES 119,000'], ['After 1 year', 'about KES 1.4 million (142×)']], result: 'No fund in the world does this. The returns are paid from new victims\' deposits until it collapses.' },
+        { type: 'text', text: 'Other variations to watch for:\n\n- **Fake platforms or apps** that show large profits but block withdrawals until you pay a "tax" or "release fee".\n- **Recovery scams**: after you lose money, someone offers to get it back for a fee. It is the same scam twice.\n- **Investment clubs** that pay early members from later members\' money.' },
+      ] },
+      { h: 'What to do', blocks: [
+        { type: 'text', text: '1. **Stop sending money.** Paying more never unlocks a withdrawal.\n2. **Keep the evidence**: messages, numbers, receipts, M-Pesa codes.\n3. **Report it**: to the police, to the CMA if a firm claims to be licensed, and to the platform where you were contacted.\n4. **Warn others** you know. These schemes spread through friends and family.' },
+        { type: 'callout', tone: 'kenya', title: 'What this course is for', text: 'Trading University teaches you to make your own decisions. It does not tell you what to buy or sell. If someone tells you exactly what to trade and promises the result, treat it as a warning sign.' },
+        { type: 'takeaways', items: ['Never share your trading password or send money to a personal number.', 'Signal sellers often earn from your trading volume, not your profits.', 'Guaranteed returns from trading do not exist: 10% a week is 142× in a year.', 'If a platform blocks withdrawals until you pay a fee, stop paying and report it.'] },
+      ] },
+    ],
+    quiz: [
+      { q: 'An "account manager" asks for your trading login to grow your account. What should you do?', options: ['Share it if they show good results', 'Share it but change the password later', 'Refuse: no legitimate manager needs your password', 'Send a small deposit first to test them'], answer: 2, explanation: 'Your password gives full control of your account. Legitimate managers are CMA-licensed and work under a written agreement.' },
+      { q: 'How do many signal group owners make money?', options: ['Subscriptions and broker commissions on the trades you place', 'Only from winning trades', 'From the Central Bank', 'They do it for free'], answer: 0, explanation: 'Fees plus broker commissions mean they earn when you trade more, whatever your results.' },
+      { q: '"10% a week, guaranteed." Roughly what would KES 10,000 become in a year?', options: ['KES 15,200', 'KES 62,000', 'About KES 1.4 million', 'KES 10,520'], answer: 2, explanation: '1.10 to the power of 52 is about 142, so KES 10,000 would become about KES 1.4 million, which no real investment does.' },
+      { q: 'A platform shows big profits but asks for a "release fee" before you can withdraw. What is the right move?', options: ['Pay it: the profits are bigger', 'Stop paying, keep the evidence and report it', 'Ask a recovery service to help for a fee', 'Deposit more to raise your limit'], answer: 1, explanation: 'Withdrawal fees on a fake platform never end. Stop, keep records and report it.' },
+      { q: 'After losing money to a scam, someone offers to recover it for an upfront fee. This is most likely…', options: ['A government service', 'Your broker\'s insurance', 'A lawyer', 'A recovery scam'], answer: 3, explanation: 'Recovery scams target people who have already lost money. It is the same scam a second time.' },
     ] },
 ];
 
