@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { GraduationCap, BookOpen, Dumbbell, BookMarked, Microscope, ExternalLink, Plus, ShieldCheck, Settings2 } from 'lucide-react';
-import { Card, PageHeader, Tabs, Badge, Button, Input, Select, Field } from '../components/ui';
-import NSELearningHub from '../components/nse/NSELearningHub';
+import { Card, PageHeader, Tabs, Badge, Button, Input, Select } from '../components/ui';
+import LearningHub from '../components/university/LearningHub';
 import ManageSection from '../components/university/admin/ManageSection';
 import { PLAYBOOKS } from '../components/university/curriculum';
 import { DRILLS } from '../lib/lessonSchema';
@@ -50,7 +50,7 @@ function PlaybookSection() {
           </div>
         </Card>
       ))}
-      <p className="text-2xs text-slate-600 md:col-span-2">Win rates are illustrative targets for practice. Backtest and paper-trade any playbook before risking capital.</p>
+      <p className="text-2xs text-slate-500 md:col-span-2">Win rates are illustrative targets for practice. Backtest and paper-trade any playbook before risking capital.</p>
     </div>
   );
 }
@@ -91,23 +91,6 @@ function ResearchSection() {
   );
 }
 
-function GoalCard() {
-  const { data: profiles = [] } = useEntityList('LearningProfile');
-  const { update } = useEntityMutations('LearningProfile', { successMsg: { update: 'Learning profile saved' } });
-  const p = profiles[0];
-  const [goal, setGoal] = useState(null);
-  if (!p) return null;
-  return (
-    <Card className="p-4">
-      <div className="grid gap-3 sm:grid-cols-[1fr_180px_auto] sm:items-end">
-        <Field label="Your learning goal"><Input value={goal ?? p.goal} onChange={(e) => setGoal(e.target.value)} /></Field>
-        <Field label="Difficulty"><Select value={p.difficulty} onChange={(e) => update.mutate({ id: p.id, data: { difficulty: e.target.value } })} options={['beginner', 'intermediate', 'advanced']} /></Field>
-        <Button variant="subtle" disabled={goal == null} onClick={() => { update.mutate({ id: p.id, data: { goal } }); setGoal(null); }}>Save</Button>
-      </div>
-    </Card>
-  );
-}
-
 const TABS = ['learn', 'practice', 'playbooks', 'research', 'manage'];
 
 export default function TradingUniversity() {
@@ -129,7 +112,7 @@ export default function TradingUniversity() {
       <PageHeader icon={GraduationCap} eyebrow="Learn" title="Trading University" subtitle="Structured curriculum, deliberate practice, battle-tested playbooks" tone="blue" />
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       <div key={tab} className="animate-fadeUp space-y-4">
-        {tab === 'learn' && <><GoalCard /><NSELearningHub tracks="all" /></>}
+        {tab === 'learn' && <LearningHub tracks="all" />}
         {tab === 'practice' && <PracticeSection drill={DRILLS.some((d) => d.value === drill) ? drill : ''} setDrill={setDrill} />}
 
         {tab === 'playbooks' && <PlaybookSection />}

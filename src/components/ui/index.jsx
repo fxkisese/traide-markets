@@ -94,7 +94,7 @@ export const Switch = ({ checked, onChange, label }) => (
 /* ---------------------------------- Tabs ---------------------------------- */
 export function Tabs({ tabs, value, onChange, className, size = 'md' }) {
   return (
-    <div className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-slate-900 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
+    <div role="tablist" className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-slate-900 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
       {tabs.map((t) => {
         const v = typeof t === 'string' ? t : t.value;
         const Icon = t.icon;
@@ -102,6 +102,10 @@ export function Tabs({ tabs, value, onChange, className, size = 'md' }) {
         return (
           <button
             key={v}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            aria-label={typeof t !== 'string' && !t.label ? (t.ariaLabel || v) : undefined}
             onClick={() => onChange(v)}
             className={cn(
               'relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors',
@@ -128,6 +132,15 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
     document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', h); document.body.style.overflow = ''; };
   }, [open, onClose]);
+  // Keyboard and screen-reader users land in the dialog, and return to what opened it on close.
+  const panel = useRef(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement;
+    if (panel.current && !panel.current.contains(document.activeElement)) panel.current.focus({ preventScroll: true });
+    return () => { if (before instanceof HTMLElement && document.contains(before)) before.focus({ preventScroll: true }); };
+  }, [open]);
   if (!open) return null;
   // full: the whole screen on phones (editors), a large window from sm up.
   const w = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'h-[100dvh] max-h-none rounded-none sm:h-auto sm:max-h-[92dvh] max-w-5xl' }[size];
@@ -135,13 +148,13 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div className="absolute inset-0 animate-fadeUp bg-black/40" onClick={onClose} />
-      <div role="dialog" aria-modal="true" className={cn('sheet card relative flex max-h-[92vh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none bg-surface shadow-pop sm:animate-fadeUp sm:rounded-xl', w)}>
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn('sheet card relative flex max-h-[92vh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none bg-surface shadow-pop outline-none sm:animate-fadeUp sm:rounded-xl', w)}>
         <div className="sheet-grabber" aria-hidden="true" />
         <div className="flex items-start justify-between gap-4 border-b border-slate-800/80 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-center gap-3">
             {Icon && <Icon className="h-5 w-5 text-slate-400" />}
             <div>
-              <h2 className="text-[15px] font-semibold text-slate-50">{title}</h2>
+              <h2 id={titleId} className="text-[15px] font-semibold text-slate-50">{title}</h2>
               {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
             </div>
           </div>
@@ -212,10 +225,11 @@ export function Stat({ label, value, sub, delta, icon: Icon, tone = 'blue', spar
 }
 
 /* --------------------------------- Progress ------------------------------- */
-export const Progress = ({ value, max = 100, tone = 'blue', className, height = 'h-1.5' }) => {
-  const c = { blue: 'bg-primary', emerald: 'bg-emerald-600', rose: 'bg-rose-600', amber: 'bg-amber-500', purple: 'bg-primary', cyan: 'bg-primary' }[tone];
+export const Progress = ({ value, max = 100, tone = 'blue', className, height = 'h-1.5', label }) => {
+  const c = { blue: 'bg-primary', emerald: 'bg-emerald-600', rose: 'bg-rose-600', amber: 'bg-amber-500', purple: 'bg-primary', cyan: 'bg-primary' }[tone] || 'bg-primary';
   return (
-    <div className={cn('w-full overflow-hidden rounded-full bg-slate-800', height, className)}>
+    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))}
+      className={cn('w-full overflow-hidden rounded-full bg-slate-800', height, className)}>
       <div className={cn('h-full rounded-full transition-all duration-500', c)} style={{ width: `${Math.max(0, Math.min(100, (value / max) * 100))}%` }} />
     </div>
   );
@@ -285,12 +299,12 @@ export const Avatar = ({ name, src, size = 32, gradient, className, ring }) => (
   </span>
 );
 
-export const Segmented = ({ options, value, onChange, className }) => (
-  <div className={cn('inline-flex rounded-lg bg-slate-900 p-0.5', className)}>
+export const Segmented = ({ options, value, onChange, className, ariaLabel }) => (
+  <div role="group" aria-label={ariaLabel} className={cn('inline-flex rounded-lg bg-slate-900 p-0.5', className)}>
     {options.map((o) => {
       const v = typeof o === 'string' ? o : o.value;
       return (
-        <button key={v} onClick={() => onChange(v)} className={cn('rounded-md px-2.5 py-1 text-xs font-medium transition-colors', v === value ? 'bg-surface text-slate-100 shadow-sm' : 'text-slate-500 hover:text-slate-200')}>
+        <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)} className={cn('whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors', v === value ? 'bg-surface text-slate-100 shadow-sm' : 'text-slate-500 hover:text-slate-200')}>
           {typeof o === 'string' ? o : o.label}
         </button>
       );
