@@ -34,9 +34,9 @@ export default function StockAnalyzer() {
   return (
     <div className="space-y-4">
       <PageHeader icon={Gauge} eyebrow="Kenya · Fundamental engine" title="Stock Analyzer" subtitle="Six-pillar scoring across valuation, income, quality, safety, growth and momentum" tone="cyan"
-        actions={<Select className="w-64" value={ticker} onChange={(e) => setParams({ t: e.target.value })} options={NSE_STOCKS.map((x) => ({ value: x.ticker, label: `${x.ticker} · ${x.name}` }))} />} />
+        actions={<Select data-tour="stock-picker" aria-label="Choose a stock" className="w-64" value={ticker} onChange={(e) => setParams({ t: e.target.value })} options={NSE_STOCKS.map((x) => ({ value: x.ticker, label: `${x.ticker} · ${x.name}` }))} />} />
 
-      <Card className="overflow-hidden">
+      <Card data-tour="stock-hero" className="overflow-hidden">
         <div className="absolute inset-0 opacity-50" style={{ background: `radial-gradient(600px 200px at 0% 0%, ${SECTOR_COLORS[s.sector]}22, transparent)` }} />
         <div className="relative flex flex-col gap-6 p-5 lg:flex-row lg:items-center">
           <div className="flex-1">
@@ -49,7 +49,7 @@ export default function StockAnalyzer() {
             </div>
             <div className="mt-4"><LivePriceDisplay ticker={ticker} size="xl" prefix="KES " /></div>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button size="sm" variant={watching ? 'secondary' : 'subtle'} icon={watching ? Eye : Plus} disabled={watching} onClick={() => wm.create.mutate({ ticker, company_name: s.name })}>{watching ? 'On watchlist' : 'Add to watchlist'}</Button>
+              <Button data-tour="stock-watch" size="sm" variant={watching ? 'secondary' : 'subtle'} icon={watching ? Eye : Plus} disabled={watching} onClick={() => wm.create.mutate({ ticker, company_name: s.name })}>{watching ? 'On watchlist' : 'Add to watchlist'}</Button>
               <Link to="/NSEHub?tab=journal&new=1"><Button size="sm" variant="success">Log trade</Button></Link>
             </div>
           </div>
@@ -58,14 +58,14 @@ export default function StockAnalyzer() {
               <div key={l}><p className="label !text-xxs">{l}</p><p className="num mt-0.5 font-semibold text-slate-100">{v}</p></div>
             ))}
           </div>
-          <div className="flex flex-col items-center">
+          <div data-tour="stock-score" className="flex flex-col items-center">
             <ScoreRing value={sc.overall} size={140} label="TRAIDE score" sublabel={sc.verdict} />
           </div>
         </div>
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card>
+        <Card data-tour="stock-pillars">
           <CardHeader label="Scoring" title="Six pillars" icon={Gauge} iconTone="text-cyan-400" />
           <div className="h-[240px]">
             <ResponsiveContainer>
@@ -84,7 +84,7 @@ export default function StockAnalyzer() {
           </div>
         </Card>
 
-        <Card className="xl:col-span-2">
+        <Card data-tour="stock-chart" className="xl:col-span-2">
           <CardHeader label="Price action" title="Chart with detected supply/demand zones" icon={LineChart} actions={<Badge tone="slate">{zones.length} zones</Badge>} />
           <div className="p-4"><AdvancedPriceChart ticker={ticker} height={330} zones={zones} /></div>
         </Card>
@@ -103,7 +103,7 @@ export default function StockAnalyzer() {
             <p className="pt-1 text-2xs text-slate-600">Fundamentals are reference values for illustration. Confirm with the latest audited results.</p>
           </div>
         </Card>
-        <Card>
+        <Card data-tour="stock-peers">
           <CardHeader label={s.sector} title="Peer comparison" icon={Users} />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-xs">

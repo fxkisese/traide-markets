@@ -13,6 +13,8 @@ import { sessionStates, fmtDuration } from './components/market/MarketSessionsCl
 import { USER_BY_EMAIL } from './api/communityUsers';
 import { IS_LOCAL } from './api/base44Client';
 import { useMarketStatus } from './components/market/useLivePrice';
+import { GuideProvider } from './guide/GuideProvider';
+import HelpButton from './guide/HelpButton';
 
 /** Says where the prices on screen come from. */
 function MarketBadge() {
@@ -31,7 +33,7 @@ function MarketBadge() {
   };
   const dots = { emerald: 'bg-emerald-400', amber: 'bg-amber-400', rose: 'bg-rose-400', slate: 'bg-slate-500' };
   return (
-    <span className={cn('hidden items-center gap-1.5 rounded-md border px-2 py-1 text-2xs font-medium xl:flex', tones[tone])} title={title}>
+    <span data-tour="topbar-price-badge" className={cn('hidden items-center gap-1.5 rounded-md border px-2 py-1 text-2xs font-medium xl:flex', tones[tone])} title={title}>
       <span className={cn('h-1.5 w-1.5 rounded-full', dots[tone])} />{label}
     </span>
   );
@@ -61,6 +63,7 @@ function SidebarNav({ collapsed, onNavigate }) {
           <div className="space-y-0.5">
             {g.items.map((it) => (
               <NavLink key={it.path} to={it.path} end={it.path === '/'} onClick={onNavigate} title={collapsed ? it.label : undefined}
+                data-tour={`nav-${it.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
                 className={({ isActive }) => cn(
                   'group relative flex items-center gap-3 rounded-full px-3 py-2 text-[13px] transition-colors',
                   collapsed && 'justify-center px-0',
@@ -92,7 +95,7 @@ function Notifications() {
   const icons = { like: Heart, follow: UserPlus, comment: MessageCircle, ai_insight: Sparkles };
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="relative grid h-9 w-9 place-items-center rounded-full text-slate-300 transition-colors hover:bg-slate-800" aria-label="Notifications">
+      <button data-tour="topbar-notifications" onClick={() => setOpen((o) => !o)} className="relative grid h-9 w-9 place-items-center rounded-full text-slate-300 transition-colors hover:bg-slate-800" aria-label="Notifications">
         <Bell className="h-4 w-4" />
         {unread > 0 && <span className="num absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-xxs font-bold text-white ring-2 ring-ink">{unread}</span>}
       </button>
@@ -139,7 +142,7 @@ function MobileTabBar({ onMore, moreOpen }) {
   const loc = useLocation();
   const onTab = TABS.some((t) => (t.path === '/' ? loc.pathname === '/' : loc.pathname.startsWith(t.path)));
   return (
-    <nav className="tab-bar lg:hidden" aria-label="Main">
+    <nav data-tour="nav-tabbar" className="tab-bar lg:hidden" aria-label="Main">
       <div className="tab-bar-inner">
         {TABS.map((t) => (
           <NavLink key={t.path} to={t.path} end={t.path === '/'} className="tab-item">
@@ -171,7 +174,7 @@ function MarketClock() {
     : next ? `${short(next)} opens in ${fmtDuration(next.minutesToChange)}` : '';
   const tz = new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value ?? '';
   return (
-    <div className="hidden items-center gap-3 rounded-full border border-slate-800 bg-surface px-3 py-1.5 md:flex" title="Crypto trades around the clock">
+    <div data-tour="topbar-clock" className="hidden items-center gap-3 rounded-full border border-slate-800 bg-surface px-3 py-1.5 md:flex" title="Crypto trades around the clock">
       <span className={cn('flex items-center gap-1.5 text-xs font-medium', open.length ? 'text-emerald-400' : 'text-slate-500')}>
         <span className="h-1.5 w-1.5 rounded-full bg-current" />
         {label}
@@ -207,7 +210,7 @@ export default function Layout() {
       <div className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
         {(!collapsed || isMobile) && <SidebarSearch onOpen={() => setPaletteOpen(true)} />}
         {(!collapsed || isMobile) && <TraderStatusWidget />}
-        <SidebarNav collapsed={collapsed && !isMobile} onNavigate={() => setMobileOpen(false)} />
+        <div data-tour={isMobile ? 'nav-drawer' : 'nav-sidebar'}><SidebarNav collapsed={collapsed && !isMobile} onNavigate={() => setMobileOpen(false)} /></div>
         {(!collapsed || isMobile) && <MarketPulse />}
         {(!collapsed || isMobile) && <QuickActions />}
       </div>
@@ -220,6 +223,7 @@ export default function Layout() {
   );
 
   return (
+    <GuideProvider>
     <div className="flex min-h-full">
       <aside className={cn('fixed inset-y-0 left-0 z-30 hidden border-r border-slate-800 bg-ink transition-[width] duration-300 lg:block', collapsed ? 'w-[68px]' : 'w-[248px]')}>
         {sidebar(false)}
@@ -234,17 +238,18 @@ export default function Layout() {
       <div className={cn('with-tabbar flex min-w-0 flex-1 flex-col transition-[padding] duration-300 lg:pb-0', collapsed ? 'lg:pl-[68px]' : 'lg:pl-[248px]')}>
         <header className="app-bar sticky top-0 z-20 border-b border-slate-800 bg-ink">
           <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4">
-            <button onClick={() => setMobileOpen(true)} className="grid h-10 w-10 place-items-center rounded-full text-slate-300 hover:bg-slate-800/60 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+            <button data-tour="nav-menu-button" onClick={() => setMobileOpen(true)} className="grid h-10 w-10 place-items-center rounded-full text-slate-300 hover:bg-slate-800/60 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo collapsed /></div>
             <MarketClock />
             <MarketBadge />
             <div className="ml-auto flex items-center gap-1.5">
-              <button onClick={() => setPaletteOpen(true)} className="hidden w-64 items-center justify-between gap-2 rounded-full border border-slate-800 bg-surface px-4 py-2 text-[13px] text-slate-500 transition-colors hover:border-slate-700 sm:flex">
+              <button data-tour="nav-search" onClick={() => setPaletteOpen(true)} className="hidden w-64 items-center justify-between gap-2 rounded-full border border-slate-800 bg-surface px-4 py-2 text-[13px] text-slate-500 transition-colors hover:border-slate-700 sm:flex">
                 Search <span className="kbd">Ctrl K</span>
               </button>
               <Link to="/Profile?tab=settings" className="hidden h-9 w-9 place-items-center rounded-full sm:grid text-slate-300 transition-colors hover:bg-slate-800" aria-label="Settings" title="Settings"><Settings className="h-4 w-4" /></Link>
+              <HelpButton />
               <Notifications />
-              <Link to="/Profile" className="ml-0.5 flex items-center gap-2 rounded-full p-1 transition-colors hover:bg-slate-800 sm:pr-3">
+              <Link data-tour="topbar-profile" to="/Profile" className="ml-0.5 flex items-center gap-2 rounded-full p-1 transition-colors hover:bg-slate-800 sm:pr-3">
                 <Avatar name={user?.full_name} src={user?.profile_picture} size={30} />
                 <div className="hidden leading-tight sm:block">
                   <p className="text-xs font-medium text-slate-200">{user?.full_name}</p>
@@ -253,7 +258,7 @@ export default function Layout() {
               </Link>
             </div>
           </div>
-          <MarketTickerStrip />
+          <div data-tour="ticker-strip"><MarketTickerStrip /></div>
         </header>
 
         <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-4 sm:px-6 sm:py-5 lg:py-6">
@@ -266,5 +271,6 @@ export default function Layout() {
       <MobileTabBar onMore={() => setMobileOpen(true)} moreOpen={mobileOpen} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
+    </GuideProvider>
   );
 }

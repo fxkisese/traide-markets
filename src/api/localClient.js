@@ -21,7 +21,7 @@ const USER_KEY = `${PREFIX}__user`;
 const ACCESS = {
   owner: ['NSETrade', 'NSEWatchlist', 'WatchlistItem', 'Trade', 'Account', 'ChecklistItem', 'EmotionLog', 'Note', 'LearningProgress',
     'LearningProfile', 'SocialLike', 'SocialBookmark', 'SocialNotification', 'Follow', 'Alert', 'SignalRating',
-    'NoteRating', 'MutedUser', 'MutedTopic', 'DashboardLayout', 'SupplyDemandZone'],
+    'NoteRating', 'MutedUser', 'MutedTopic', 'DashboardLayout', 'SupplyDemandZone', 'UserOnboarding'],
   open: ['SocialPost', 'SocialComment', 'SocialRoom', 'ResearchSource', 'Report', 'CourseTrack', 'Lesson'],
   admin: ['StrategySignal', 'StrategyConfig', 'BotRun', 'BotOrder', 'BotPosition', 'BotAuditLog'],
 };

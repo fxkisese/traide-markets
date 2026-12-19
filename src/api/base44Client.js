@@ -5,17 +5,19 @@
  */
 import * as local from './localClient';
 import * as remote from './remoteClient';
+import { installSandbox, guard } from '../guide/sandbox';
 
 export const IS_LOCAL = import.meta.env.VITE_DATA_MODE === 'local';
 const impl = IS_LOCAL ? local : remote;
 
-export const base44 = impl.base44;
+// Guided tours run in practice mode: every write is refused while one is active (src/guide/sandbox.js).
+export const base44 = installSandbox(impl.base44);
 export const onDataChange = impl.onDataChange;
 export const ENTITY_NAMES = impl.ENTITY_NAMES;
 export const exportAll = async () => impl.exportAll();
-export const importAll = async (data) => impl.importAll(data);
+export const importAll = guard(async (data) => impl.importAll(data));
 /** Demo mode: wipes this browser. Server mode: replaces only this user's own data with demo data. */
-export const resetAll = async (user) => (IS_LOCAL ? local.resetAll() : remote.resetToDemo(user));
+export const resetAll = guard(async (user) => (IS_LOCAL ? local.resetAll() : remote.resetToDemo(user)));
 /** Server mode: data the old browser-only version left in this browser, if any, ready for importAll. */
 export function browserData() {
   if (IS_LOCAL) return null;

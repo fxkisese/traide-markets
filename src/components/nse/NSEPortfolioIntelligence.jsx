@@ -45,7 +45,7 @@ export default function NSEPortfolioIntelligence() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-        <Card>
+        <Card data-tour="nse-holdings">
           <CardHeader label="Holdings" title={`${holdings.length} open positions`} icon={Briefcase} iconTone="text-amber-400" />
           {holdings.length === 0 ? <Empty icon={Briefcase} title="No open positions" body="Log a buy in the Journal tab to see it here." /> : (
             <div className="overflow-x-auto">
@@ -71,7 +71,7 @@ export default function NSEPortfolioIntelligence() {
         </Card>
 
         <div className="space-y-4">
-          <Card>
+          <Card data-tour="nse-allocation">
             <CardHeader label="Allocation" title="By sector" icon={Coins} />
             <div className="relative h-[200px]">
               <ResponsiveContainer>
@@ -97,10 +97,10 @@ export default function NSEPortfolioIntelligence() {
         </div>
       </div>
 
-      <Card>
+      <Card data-tour="nse-watchlist">
         <CardHeader label="Watchlist" title="Stocks on your radar" icon={Eye}
           actions={
-            <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (watch.some((w) => w.ticker === add.ticker)) return; wm.create.mutate({ ticker: add.ticker, company_name: STOCK_MAP[add.ticker].name, alert_price_kes: add.alert ? Number(add.alert) : null }); setAdd({ ...add, alert: '' }); }}>
+            <form data-tour="nse-watchlist-add" className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (watch.some((w) => w.ticker === add.ticker)) return; wm.create.mutate({ ticker: add.ticker, company_name: STOCK_MAP[add.ticker].name, alert_price_kes: add.alert ? Number(add.alert) : null }); setAdd({ ...add, alert: '' }); }}>
               <Select className="h-8 w-28 py-0 text-xs" value={add.ticker} onChange={(e) => setAdd({ ...add, ticker: e.target.value })} options={NSE_STOCKS.map((s) => s.ticker)} />
               <Input className="h-8 w-24 text-xs" type="number" step="0.05" placeholder="Alert KES" value={add.alert} onChange={(e) => setAdd({ ...add, alert: e.target.value })} />
               <Button size="sm" variant="subtle" icon={Plus} type="submit">Add</Button>

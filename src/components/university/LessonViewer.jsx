@@ -14,7 +14,7 @@ const PASS = 70;
 /** The lesson's steps as a row of labelled segments: where you are, and a way back to what you've read. */
 function StepNav({ labels, step, reached, onPick }) {
   return (
-    <nav aria-label="Lesson sections" className="mb-5">
+    <nav data-tour="lesson-steps" aria-label="Lesson sections" className="mb-5">
       <ol className="flex gap-1">
         {labels.map((label, i) => {
           const here = i === step, can = i <= reached;
@@ -123,8 +123,8 @@ export default function LessonViewer({ lesson, open, onClose, preview = false })
         <>
           {step > 0 && <Button variant="ghost" icon={ChevronLeft} onClick={() => goTo(step - 1)}>Back</Button>}
           <span className="mr-auto" />
-          {!inQuiz ? <Button variant="primary" onClick={() => goTo(step + 1)}>{step + 1 === sections.length ? 'Go to quiz' : 'Continue'} <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></Button>
-            : <Button variant="success" disabled={!done} onClick={complete} icon={Award}>{preview ? 'Finish preview' : wasDone ? 'Finish review' : 'Complete lesson'}</Button>}
+          {!inQuiz ? <Button data-tour="lesson-continue" variant="primary" onClick={() => goTo(step + 1)}>{step + 1 === sections.length ? 'Go to quiz' : 'Continue'} <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></Button>
+            : <Button data-tour="lesson-complete" variant="success" disabled={!done} onClick={complete} icon={Award}>{preview ? 'Finish preview' : wasDone ? 'Finish review' : 'Complete lesson'}</Button>}
         </>
       }>
       {total > 1 ? <StepNav labels={labels} step={step} reached={reached} onPick={goTo} /> : <Progress value={1} max={1} className="mb-5" label="Lesson progress" />}

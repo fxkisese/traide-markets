@@ -31,9 +31,9 @@ export default function NSEHub() {
     <div className="space-y-4">
       <PageHeader icon={Landmark} eyebrow="Kenya · Nairobi Securities Exchange" title="NSE Hub" tone="emerald"
         subtitle="Intelligence, journaling, portfolio, signals, education and community for the Kenyan market"
-        actions={<><Badge tone="emerald">🇰🇪 KES</Badge><Button variant="success" icon={Plus} onClick={() => setLogOpen(true)}>Log NSE trade</Button></>} />
-      <Tabs value={tab} onChange={setTab} tabs={TABS} />
-      <div key={tab} className="animate-fadeUp">
+        actions={<><Badge tone="emerald">🇰🇪 KES</Badge><Button data-tour="nse-log" variant="success" icon={Plus} onClick={() => setLogOpen(true)}>Log NSE trade</Button></>} />
+      <Tabs data-tour="nse-tabs" value={tab} onChange={setTab} tabs={TABS} />
+      <div key={tab} data-tour={`nse-tab-${tab}`} className="animate-fadeUp">
         {tab === 'intel' && <NSEMarketIntelligence />}
         {tab === 'journal' && <NSEJournal onLog={() => setLogOpen(true)} />}
         {tab === 'portfolio' && <NSEPortfolioIntelligence />}

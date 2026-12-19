@@ -37,7 +37,7 @@ export default function Compliance() {
       <PageHeader icon={ShieldCheck} eyebrow="Execution" title="Compliance" subtitle="Your rules, enforced by data. Discipline is a measurable edge." tone="emerald" />
 
       <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-        <Card className="flex flex-col items-center p-6 text-center">
+        <Card data-tour="compliance-score" className="flex flex-col items-center p-6 text-center">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(16,185,129,.12),transparent_60%)]" />
           <ScoreRing value={comp.score} size={180} stroke={12} label="Health score" />
           <Badge tone={comp.score >= 80 ? 'emerald' : comp.score >= 62 ? 'amber' : 'rose'} dot="pulse" className="mt-4">{comp.status}</Badge>
@@ -55,7 +55,7 @@ export default function Compliance() {
         </Card>
 
         <div className="space-y-4">
-          <Card>
+          <Card data-tour="compliance-budget">
             <CardHeader label="Today" title="Daily risk budget" icon={Gauge} iconTone="text-amber-400" />
             <div className="p-4">
               <div className="mb-2 flex items-end justify-between">
@@ -69,7 +69,7 @@ export default function Compliance() {
             </div>
           </Card>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div data-tour="compliance-rules" className="grid gap-4 md:grid-cols-3">
             {cats.map((c) => (
               <Card key={c}>
                 <CardHeader label="Rules" title={c} icon={c === 'Risk' ? ShieldAlert : c === 'Process' ? ListX : ShieldCheck} iconTone={c === 'Risk' ? 'text-rose-400' : c === 'Process' ? 'text-blue-400' : 'text-purple-400'} />
@@ -96,7 +96,7 @@ export default function Compliance() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-        <Card>
+        <Card data-tour="compliance-log">
           <CardHeader label="Audit trail" title={`Violation log · ${comp.violations.length}`} icon={ListX} iconTone="text-rose-400"
             actions={<Segmented options={[{ value: 'all', label: 'All' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Med' }, { value: 'low', label: 'Low' }]} value={filter} onChange={setFilter} />} />
           {viol.length === 0 ? <Empty icon={CheckCircle2} title="Clean record" body="No violations at this severity." /> : (
@@ -113,14 +113,14 @@ export default function Compliance() {
           )}
         </Card>
 
-        <Card>
+        <Card data-tour="compliance-config">
           <CardHeader label="Configuration" title="Your trading rules" icon={Settings2} />
           <div className="space-y-3 p-4">
             <Field label="Max risk per trade (%)"><Input type="number" step="0.25" value={rules.max_risk_per_trade ?? ''} onChange={(e) => setRules({ ...rules, max_risk_per_trade: Number(e.target.value) })} /></Field>
             <Field label="Max daily loss ($)"><Input type="number" value={rules.max_daily_loss ?? ''} onChange={(e) => setRules({ ...rules, max_daily_loss: Number(e.target.value) })} /></Field>
             <Field label="Max weekly loss ($)"><Input type="number" value={rules.max_weekly_loss ?? ''} onChange={(e) => setRules({ ...rules, max_weekly_loss: Number(e.target.value) })} /></Field>
             <Field label="Minimum planned R:R"><Input type="number" step="0.1" value={rules.target_rr ?? ''} onChange={(e) => setRules({ ...rules, target_rr: Number(e.target.value) })} /></Field>
-            <Button variant="primary" className="w-full" icon={Save} loading={save.isPending} onClick={() => save.mutate(rules)}>Save rules</Button>
+            <Button data-tour="compliance-save" variant="primary" className="w-full" icon={Save} loading={save.isPending} onClick={() => save.mutate(rules)}>Save rules</Button>
             <p className="text-2xs text-slate-500">Changes apply retroactively, so your full history is re-scored instantly.</p>
           </div>
         </Card>

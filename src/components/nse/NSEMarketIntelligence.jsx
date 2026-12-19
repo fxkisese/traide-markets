@@ -24,7 +24,7 @@ export default function NSEMarketIntelligence() {
             ))}
           </div>
         </Card>
-        <Card className="lg:col-span-2">
+        <Card data-tour="nse-intel-brief" className="lg:col-span-2">
           <CardHeader label="AI brief" title="NSE session summary" icon={Brain} iconTone="text-purple-400" actions={<Badge tone="purple">auto-updating</Badge>} />
           <div className="p-4">
             <p className="text-[13px] leading-relaxed text-slate-300">{mi.summary}</p>
@@ -49,7 +49,7 @@ export default function NSEMarketIntelligence() {
         </Card>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+        <Card data-tour="nse-sectors">
           <CardHeader label="Rotation" title="Sector performance" icon={Landmark} />
           <div className="h-[260px] p-3">
             <ResponsiveContainer>

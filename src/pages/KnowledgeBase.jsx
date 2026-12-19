@@ -40,16 +40,16 @@ export default function KnowledgeBase() {
   return (
     <div className="space-y-4">
       <PageHeader icon={Library} eyebrow="Learn" title="Knowledge Base" subtitle="Your second brain for strategies, rules, research and lessons" tone="cyan"
-        actions={<Button variant="primary" icon={Plus} onClick={() => setEdit({ title: '', content: '', tags: '', type: 'text' })}>New note</Button>} />
+        actions={<Button data-tour="kb-new" variant="primary" icon={Plus} onClick={() => setEdit({ title: '', content: '', tags: '', type: 'text' })}>New note</Button>} />
 
       <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-        <Card className="flex max-h-[calc(100vh-200px)] flex-col">
+        <Card data-tour="kb-list" className="flex max-h-[calc(100vh-200px)] flex-col">
           <div className="space-y-2 border-b border-slate-800/70 p-3">
-            <div className="relative"><Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes…" className="h-8 pl-8 text-xs" /></div>
+            <div data-tour="kb-search" className="relative"><Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes…" className="h-8 pl-8 text-xs" /></div>
             <div className="flex items-center gap-2">
               <Select className="h-7 py-0 text-2xs" value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'recent', label: 'Most recent' }, { value: 'rating', label: 'Top rated' }, { value: 'refs', label: 'Most referenced' }]} />
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div data-tour="kb-tags" className="flex flex-wrap gap-1">
               <button onClick={() => setTag(null)} className={cn('chip', !tag ? 'border-blue-500/30 bg-blue-500/10 text-blue-300' : 'border-slate-800 text-slate-500')}>all</button>
               {tags.map((t) => <button key={t} onClick={() => setTag(t === tag ? null : t)} className={cn('chip', tag === t ? 'border-blue-500/30 bg-blue-500/10 text-blue-300' : 'border-slate-800 text-slate-500 hover:text-slate-300')}>#{t}</button>)}
             </div>
@@ -76,7 +76,7 @@ export default function KnowledgeBase() {
           </div>
         </Card>
 
-        <Card className="min-h-[480px]">
+        <Card data-tour="kb-note" className="min-h-[480px]">
           {!active ? <Empty icon={FileText} title="Select a note" /> : (
             <div className="p-6">
               <div className="flex items-start gap-3">
@@ -94,7 +94,7 @@ export default function KnowledgeBase() {
               {active.file_url && active.type === 'image' && <img src={active.file_url} alt="" className="mb-5 max-h-96 rounded-xl border border-slate-800" />}
               {active.file_url && active.type === 'pdf' && <a href={active.file_url} download className="mb-5 inline-flex items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs text-blue-300"><File className="h-4 w-4" />Download PDF</a>}
               <p className="whitespace-pre-line text-[14px] leading-7 text-slate-300">{active.content}</p>
-              <div className="mt-8 flex items-center gap-3 border-t border-slate-800/70 pt-4">
+              <div data-tour="kb-rate" className="mt-8 flex items-center gap-3 border-t border-slate-800/70 pt-4">
                 <span className="label">Rate this note</span>
                 <div className="flex gap-0.5">{[1, 2, 3, 4, 5].map((r) => <button key={r} onClick={() => rate(active, r)} aria-label={`${r} stars`}><Star className={cn('h-4 w-4 transition hover:scale-125', r <= Math.round(active.rating ?? 0) ? 'fill-amber-400 text-amber-400' : 'text-slate-600')} /></button>)}</div>
                 <span className="num text-2xs text-slate-500">{active.rating ?? 0} · {active.rating_count ?? 0} ratings</span>
@@ -105,12 +105,12 @@ export default function KnowledgeBase() {
       </div>
 
       <Dialog open={!!edit} onClose={() => setEdit(null)} size="lg" icon={FileText} title={edit?.id ? 'Edit note' : 'New note'}
-        footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button variant="primary" onClick={save} disabled={!edit?.title}>Save note</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button data-tour="kb-form-save" variant="primary" onClick={save} disabled={!edit?.title}>Save note</Button></>}>
         {edit && (
           <div className="space-y-3">
-            <Field label="Title"><Input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
+            <Field label="Title"><Input data-tour="kb-form-title" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
             <Field label="Content"><Textarea className="min-h-[220px]" value={edit.content} onChange={(e) => setEdit({ ...edit, content: e.target.value })} /></Field>
-            <Field label="Tags (comma separated)"><Input value={edit.tags} onChange={(e) => setEdit({ ...edit, tags: e.target.value })} placeholder="nse, strategy, psychology" /></Field>
+            <Field label="Tags (comma separated)"><Input data-tour="kb-form-tags" value={edit.tags} onChange={(e) => setEdit({ ...edit, tags: e.target.value })} placeholder="nse, strategy, psychology" /></Field>
             <Field label="Attachment (image or PDF, max 1.5 MB)"><input type="file" accept="image/*,application/pdf" onChange={(e) => e.target.files[0] && upload(e.target.files[0])} className="text-xs text-slate-400 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:text-slate-200" /></Field>
           </div>
         )}

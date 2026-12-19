@@ -31,7 +31,7 @@ export function TraderStatusWidget() {
   const todayPnl = sum(normalizeTrades(trades, nse, { usdKes }).filter((r) => r.status === 'closed' && r.pnl != null && r.closedAt && localDateISO(r.closedAt) === today), (r) => r.pnl);
   const comp = computeCompliance({ trades, nseTrades: nse, user, accounts });
   return (
-    <Link to="/Compliance" className="block rounded-xl border border-slate-800 bg-surface p-3 transition-colors hover:border-slate-700">
+    <Link data-tour="sidebar-status" to="/Compliance" className="block rounded-xl border border-slate-800 bg-surface p-3 transition-colors hover:border-slate-700">
       <div className="flex items-center justify-between">
         <span className="label">Trader status</span>
         <span className={cn('chip', comp.score >= 75 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : comp.score >= 55 ? 'border-amber-500/30 bg-amber-500/10 text-amber-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300')}>
@@ -85,7 +85,7 @@ export function QuickActions() {
     { icon: Bot, label: 'Coach', to: '/Coach', tone: 'text-purple-400' },
   ];
   return (
-    <div className="grid grid-cols-3 gap-1.5">
+    <div data-tour="sidebar-quick" className="grid grid-cols-3 gap-1.5">
       {acts.map((a) => (
         <button key={a.label} onClick={() => nav(a.to)} className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/50 py-2 text-2xs font-medium text-slate-400 transition hover:border-slate-700 hover:text-slate-50">
           <a.icon className={cn('h-3.5 w-3.5', a.tone)} />{a.label}

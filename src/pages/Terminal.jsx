@@ -98,7 +98,7 @@ export default function Terminal() {
       <PageHeader icon={MonitorDot} eyebrow="Live market" title="Terminal" subtitle="Nairobi Securities Exchange: real-time grid, heatmap and wire" tone="blue"
         actions={<Badge tone="emerald" dot="pulse">Streaming · 2s</Badge>} />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div data-tour="terminal-indices" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {['NASI', 'NSE20', 'NSE25'].map((k) => idx[k] && (
           <Card key={k} className="p-3">
             <div className="flex items-center justify-between"><p className="label">{k}</p><Delta value={idx[k].changePct} className="text-2xs" /></div>
@@ -119,9 +119,9 @@ export default function Terminal() {
 
       <div className="grid gap-4 2xl:grid-cols-[1fr_380px]">
         <div className="min-w-0 space-y-4">
-          <Card>
+          <Card data-tour="terminal-grid">
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/70 px-4 py-3">
-              <Tabs size="sm" value={view} onChange={setView} tabs={[{ value: 'grid', label: 'Grid', icon: ArrowUpDown }, { value: 'heat', label: 'Heatmap', icon: Grid3x3 }]} />
+              <Tabs data-tour="terminal-view-toggle" size="sm" value={view} onChange={setView} tabs={[{ value: 'grid', label: 'Grid', icon: ArrowUpDown }, { value: 'heat', label: 'Heatmap', icon: Grid3x3 }]} />
               <div className="relative ml-auto w-full sm:w-56">
                 <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter symbol…" className="h-8 pl-8 text-xs" />
@@ -170,7 +170,7 @@ export default function Terminal() {
             ) : <Heatmap quotes={quotes} onPick={setSel} />}
           </Card>
 
-          <Card>
+          <Card data-tour="terminal-chart">
             <CardHeader label={selS?.sector} title={`${selS?.name} · ${sel}`} icon={LineChart}
               actions={<Link to={`/StockAnalyzer?t=${sel}`} className="text-2xs font-medium text-blue-400 hover:text-blue-300">Full analysis →</Link>} />
             <div className="p-4">
@@ -189,7 +189,7 @@ export default function Terminal() {
         </div>
 
         <div className="space-y-4">
-          <Card className="flex max-h-[560px] flex-col">
+          <Card data-tour="terminal-wire" className="flex max-h-[560px] flex-col">
             <CardHeader label="Event stream" title="The Wire" icon={Radio} iconTone="text-rose-400" actions={<span className="h-2 w-2 animate-pulseDot rounded-full bg-rose-500" />} />
             <div className="flex-1 space-y-px overflow-y-auto p-2">
               {wire.map((w) => (

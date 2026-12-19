@@ -19,16 +19,16 @@ function RiskCalc() {
   const rr = Math.abs(c.target - c.entry) / dist;
   const set = (k) => (e) => setC({ ...c, [k]: Number(e.target.value) });
   return (
-    <Card>
+    <Card data-tour="risk-calc">
       <CardHeader label="Tool" title="Position size calculator" icon={Calculator} iconTone="text-cyan-400" />
       <div className="grid grid-cols-2 gap-3 p-4">
         <Field label="Capital (KES)"><Input type="number" value={c.balance} onChange={set('balance')} /></Field>
         <Field label="Risk %"><Input type="number" step="0.25" value={c.risk} onChange={set('risk')} /></Field>
         <Field label="Entry"><Input type="number" step="0.05" value={c.entry} onChange={set('entry')} /></Field>
-        <Field label="Stop"><Input type="number" step="0.05" value={c.stop} onChange={set('stop')} /></Field>
+        <Field label="Stop"><Input data-tour="risk-calc-stop" type="number" step="0.05" value={c.stop} onChange={set('stop')} /></Field>
         <Field label="Target" className="col-span-2"><Input type="number" step="0.05" value={c.target} onChange={set('target')} /></Field>
       </div>
-      <div className="grid grid-cols-3 gap-px border-t border-slate-800/70 bg-slate-800/50 text-center">
+      <div data-tour="risk-calc-results" className="grid grid-cols-3 gap-px border-t border-slate-800/70 bg-slate-800/50 text-center">
         {[['Shares', qty.toLocaleString(), 'text-slate-50'], ['Risk KES', fmtKES(riskAmt, { dp: 0 }), 'text-rose-300'], ['R:R', `${rr.toFixed(2)}R`, rr >= 2 ? 'text-emerald-400' : 'text-amber-400']].map(([l, v, cl]) => (
           <div key={l} className="bg-surface py-3"><p className="label">{l}</p><p className={cn('num mt-1 text-lg font-bold', cl)}>{v}</p></div>
         ))}
@@ -54,10 +54,10 @@ export default function Checklist() {
   return (
     <div className="space-y-4">
       <PageHeader icon={ListChecks} eyebrow="Execution" title="Pre-trade Checklist" subtitle="No trade leaves the desk without passing every rule." tone="amber"
-        actions={<><Button variant="ghost" icon={RotateCcw} onClick={() => setChecked({})}>Reset</Button><Button variant={editMode ? 'primary' : 'secondary'} onClick={() => setEditMode((e) => !e)}>{editMode ? 'Done editing' : 'Edit rules'}</Button></>} />
+        actions={<><Button data-tour="checklist-reset" variant="ghost" icon={RotateCcw} onClick={() => setChecked({})}>Reset</Button><Button data-tour="checklist-edit" variant={editMode ? 'primary' : 'secondary'} onClick={() => setEditMode((e) => !e)}>{editMode ? 'Done editing' : 'Edit rules'}</Button></>} />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-        <div className="space-y-4">
+        <div data-tour="checklist-rules" className="space-y-4">
           {editMode && (
             <Card className="p-4">
               <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (!draft.label.trim()) return; create.mutate({ ...draft, order: items.length, is_active: true }); setDraft({ ...draft, label: '' }); }}>
@@ -75,7 +75,7 @@ export default function Checklist() {
                 {g.items.map((i) => (
                   <div key={i.id} className={cn('group flex items-center gap-3 px-4 py-3 transition', checked[i.id] && 'bg-emerald-500/[.04]')}>
                     {editMode && <GripVertical className="h-4 w-4 text-slate-600" />}
-                    <button onClick={() => setChecked((c) => ({ ...c, [i.id]: !c[i.id] }))} className="flex flex-1 items-center gap-3 text-left">
+                    <button data-tour="checklist-tick" onClick={() => setChecked((c) => ({ ...c, [i.id]: !c[i.id] }))} className="flex flex-1 items-center gap-3 text-left">
                       <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition-all', checked[i.id] ? 'scale-110 border-emerald-400 bg-emerald-500 shadow-glow-emerald' : 'border-slate-600 group-hover:border-slate-400')}>
                         {checked[i.id] && <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="white" strokeWidth="4"><path d="M5 13l4 4L19 7" /></svg>}
                       </span>
@@ -91,7 +91,7 @@ export default function Checklist() {
         </div>
 
         <div className="space-y-4 xl:sticky xl:top-28 xl:self-start">
-          <Card className={cn('overflow-hidden p-6 text-center transition-all', verdict === 'go' && 'shadow-glow-emerald', verdict === 'nogo' && score > 0 && 'border-rose-500/20')}>
+          <Card data-tour="checklist-verdict" className={cn('overflow-hidden p-6 text-center transition-all', verdict === 'go' && 'shadow-glow-emerald', verdict === 'nogo' && score > 0 && 'border-rose-500/20')}>
             <div className={cn('absolute inset-0 opacity-60', verdict === 'go' ? 'bg-[radial-gradient(circle_at_50%_0%,rgba(16,185,129,.18),transparent_70%)]' : verdict === 'caution' ? 'bg-[radial-gradient(circle_at_50%_0%,rgba(245,158,11,.15),transparent_70%)]' : 'bg-[radial-gradient(circle_at_50%_0%,rgba(244,63,94,.1),transparent_70%)]')} />
             <div className="relative flex flex-col items-center">
               <ScoreRing value={score} size={150} label="Readiness" />

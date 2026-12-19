@@ -17,7 +17,7 @@ export default function NSESignals({ limit }) {
   return (
     <Card>
       <CardHeader label="AI signal engine" title="NSE technical signals" icon={Zap}
-        actions={<><Segmented options={[{ value: 'active', label: 'Active' }, { value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }, { value: 'all', label: 'All' }]} value={dir} onChange={setDir} />
+        actions={<><Segmented data-tour="nse-signals-filter" ariaLabel="Signal direction" options={[{ value: 'active', label: 'Active' }, { value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }, { value: 'all', label: 'All' }]} value={dir} onChange={setDir} />
           <Button size="icon" variant="ghost" onClick={() => qc.invalidateQueries({ queryKey: ['ai', 'signals'] })} aria-label="Refresh"><RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} /></Button></>} />
       <div className="grid gap-3 p-3 md:grid-cols-2 2xl:grid-cols-3">
         {!data && Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-44" />)}

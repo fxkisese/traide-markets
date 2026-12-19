@@ -29,12 +29,12 @@ function CreatePostModal({ open, onClose }) {
   };
   return (
     <Dialog open={open} onClose={onClose} icon={PenSquare} title="Share with the community" size="lg"
-      footer={<><span className="mr-auto num text-2xs text-slate-500">{f.content.length}/1000</span><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} disabled={!f.content.trim() || f.content.length > 1000}>Post</Button></>}>
+      footer={<><span className="mr-auto num text-2xs text-slate-500">{f.content.length}/1000</span><Button variant="ghost" onClick={onClose}>Cancel</Button><Button data-tour="post-submit" variant="primary" onClick={submit} disabled={!f.content.trim() || f.content.length > 1000}>Post</Button></>}>
       <div className="space-y-4">
-        <Tabs size="sm" value={f.type} onChange={(type) => setF({ ...f, type })} tabs={[{ value: 'normal', label: 'Post' }, { value: 'trade_idea', label: 'Trade idea' }, { value: 'trade_execution', label: 'Execution' }, { value: 'trade_review', label: 'Review' }]} />
+        <Tabs data-tour="post-types" aria-label="Post type" size="sm" value={f.type} onChange={(type) => setF({ ...f, type })} tabs={[{ value: 'normal', label: 'Post' }, { value: 'trade_idea', label: 'Trade idea' }, { value: 'trade_execution', label: 'Execution' }, { value: 'trade_review', label: 'Review' }]} />
         <div className="flex gap-3">
           <Avatar name={user?.full_name} size={36} gradient="from-emerald-500 to-blue-600" />
-          <Textarea autoFocus className="min-h-[120px] flex-1" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} placeholder={f.type === 'trade_idea' ? 'Share your thesis: what you see, why, and where you would be wrong… Use #hashtags' : "What's on your mind? Use #hashtags"} />
+          <Textarea data-tour="post-text" autoFocus className="min-h-[120px] flex-1" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} placeholder={f.type === 'trade_idea' ? 'Share your thesis: what you see, why, and where you would be wrong… Use #hashtags' : "What's on your mind? Use #hashtags"} />
         </div>
         {withTrade && (
           <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-3 sm:grid-cols-5">
@@ -81,14 +81,14 @@ export default function Community() {
   return (
     <div className="space-y-4">
       <PageHeader icon={Users} eyebrow="Social" title="Community" subtitle="Ideas, executions and reviews from Kenyan and global traders" tone="blue"
-        actions={<Button variant="primary" icon={PenSquare} onClick={() => setCompose(true)}>Create post</Button>} />
+        actions={<Button data-tour="community-create" variant="primary" icon={PenSquare} onClick={() => setCompose(true)}>Create post</Button>} />
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Tabs value={tab} onChange={setTab} tabs={[{ value: 'foryou', label: 'For you', icon: Sparkles }, { value: 'following', label: 'Following', icon: UserCheck }, { value: 'ideas', label: 'Trade ideas', icon: TrendingUp }, { value: 'saved', label: 'Saved', icon: Bookmark }]} />
+            <Tabs data-tour="community-tabs" value={tab} onChange={setTab} tabs={[{ value: 'foryou', label: 'For you', icon: Sparkles }, { value: 'following', label: 'Following', icon: UserCheck }, { value: 'ideas', label: 'Trade ideas', icon: TrendingUp }, { value: 'saved', label: 'Saved', icon: Bookmark }]} />
             {tag && <Badge tone="blue" className="cursor-pointer" ><button onClick={() => setTag(null)}>#{tag} ✕</button></Badge>}
           </div>
-          <button onClick={() => setCompose(true)} className="card flex w-full items-center gap-3 p-3 text-left transition hover:border-slate-700">
+          <button data-tour="community-compose" onClick={() => setCompose(true)} className="card flex w-full items-center gap-3 p-3 text-left transition hover:border-slate-700">
             <Avatar name={user?.full_name} size={36} gradient="from-emerald-500 to-blue-600" />
             <span className="flex-1 text-[13px] text-slate-500">Share a trade idea, execution or lesson…</span>
             <ImageIcon className="h-4 w-4 text-slate-600" />
@@ -96,7 +96,7 @@ export default function Community() {
           {feed.length === 0 ? <Card><Empty icon={Users} title="Nothing here yet" body={tab === 'saved' ? 'Bookmark posts to read later.' : 'Follow traders or post something.'} /></Card> : feed.map((p) => <SocialPostCard key={p.id} post={p} />)}
         </div>
         <div className="space-y-4 lg:sticky lg:top-28 lg:self-start">
-          <Card>
+          <Card data-tour="community-trending">
             <CardHeader label="Discover" title="Trending" icon={Hash} iconTone="text-blue-400" />
             <div className="p-2">
               {trending.map(([h, s], i) => (
@@ -108,7 +108,7 @@ export default function Community() {
               ))}
             </div>
           </Card>
-          <Card>
+          <Card data-tour="community-rooms">
             <CardHeader label="Join the conversation" title="Rooms" icon={MessagesSquare} iconTone="text-purple-400" />
             <div className="divide-y divide-slate-800/50">
               {rooms.map((r) => (

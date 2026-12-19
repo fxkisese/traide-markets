@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, MonitorDot, BookOpenText, BarChart3, ShieldCheck, Landmark, GraduationCap, Library, ListChecks,
-  Brain, Bot, Globe2, ScanSearch, FlaskConical, Boxes, Gauge, Users, Compass, UserCircle2, Flag, Cpu, Import, Share2,
+  Brain, Bot, Globe2, ScanSearch, FlaskConical, Boxes, Gauge, Users, Compass, UserCircle2, Flag, Cpu, Import, Share2, LifeBuoy,
 } from 'lucide-react';
 
 export const NAV = [
@@ -31,6 +31,7 @@ export const NAV = [
   { group: 'Learn', items: [
     { path: '/TradingUniversity', label: 'University', icon: GraduationCap, desc: 'Curriculum, practice, playbooks, research' },
     { path: '/KnowledgeBase', label: 'Knowledge', icon: Library, desc: 'Notes and research library' },
+    { path: '/guide', label: 'Help Center', icon: LifeBuoy, desc: 'Guided tours and how-to for every feature' },
   ] },
   { group: 'Social', items: [
     { path: '/Community', label: 'Community', icon: Users, desc: 'Social feed, signals, rooms' },

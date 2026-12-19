@@ -31,7 +31,7 @@ export default function NSEJournal({ onLog }) {
   return (
     <Card>
       <CardHeader label="NSE" title="Trade journal" icon={BookOpenText} iconTone="text-emerald-400"
-        actions={<><Segmented options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} value={filter} onChange={setFilter} /><Button size="sm" variant="success" icon={Plus} onClick={onLog}>Log trade</Button></>} />
+        actions={<><Segmented data-tour="nse-journal-filter" ariaLabel="Show trades" options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} value={filter} onChange={setFilter} /><Button size="sm" variant="success" icon={Plus} onClick={onLog}>Log trade</Button></>} />
       <div className="grid grid-cols-3 divide-x divide-slate-800/70 border-b border-slate-800/70 text-center">
         {[['Realised P&L', `KES ${fmtKES(realised, { sign: true, dp: 0 })}`, realised >= 0 ? 'text-emerald-400' : 'text-rose-400'], ['Win rate', `${closed.length ? Math.round((closed.filter((t) => t.pnl_kes > 0).length / closed.length) * 100) : 0}%`, 'text-slate-50'], ['Fees paid', `KES ${fmtKES(fees, { dp: 0 })}`, 'text-amber-300']].map(([l, v, c]) => (
           <div key={l} className="py-3"><p className="label">{l}</p><p className={cn('num mt-1 text-sm font-semibold', c)}>{v}</p></div>

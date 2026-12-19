@@ -49,7 +49,7 @@ function Overview({ eyebrow, upNext, doneCount, total, profile, onOpen }) {
   const xp = profile?.total_xp ?? 0;
   const l = upNext?.lesson;
   return (
-    <Card className="p-4 sm:p-5">
+    <Card data-tour="uni-overview" className="p-4 sm:p-5">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
         <div className="min-w-0 flex-1">
           <p className="label">{eyebrow}</p>
@@ -63,7 +63,7 @@ function Overview({ eyebrow, upNext, doneCount, total, profile, onOpen }) {
                 <span>{l.level}</span>
               </p>
               {l.summary && <p className="mt-2 line-clamp-2 max-w-2xl text-[13px] leading-relaxed text-slate-400">{l.summary}</p>}
-              <Button variant="primary" className="mt-4 w-full sm:w-auto" icon={PlayCircle} onClick={() => onOpen(l.slug)}>
+              <Button data-tour="uni-start" variant="primary" className="mt-4 w-full sm:w-auto" icon={PlayCircle} onClick={() => onOpen(l.slug)}>
                 {upNext.reason === 'resume' ? 'Continue learning' : 'Start lesson'}
               </Button>
             </>
@@ -161,7 +161,7 @@ function TrackSection({ track, lessons, done, scores, isAdmin, open, onToggle, p
           <span className="num shrink-0 text-xs text-slate-400">{n}/{lessons.length}</span>
         </button>
         {onPin && (
-          <button type="button" onClick={onPin} aria-pressed={pinned} aria-label={pinned ? `Unpin ${track.title}` : `Pin ${track.title} to the top`}
+          <button data-tour="uni-pin" type="button" onClick={onPin} aria-pressed={pinned} aria-label={pinned ? `Unpin ${track.title}` : `Pin ${track.title} to the top`}
             title={pinned ? 'Unpin track' : 'Pin to the top'}
             className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-lg transition-colors hover:bg-slate-900', pinned ? 'text-slate-100' : 'text-slate-500 hover:text-slate-200')}>
             <Pin className={cn('h-4 w-4', pinned && 'fill-current')} aria-hidden="true" />
@@ -232,7 +232,7 @@ export default function LearningHub({ tracks = 'all', eyebrow = 'Your learning p
       {groups.length > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <Segmented ariaLabel="Filter tracks by progress" value={filter} onChange={setFilter}
+            <Segmented data-tour="uni-filter" ariaLabel="Filter tracks by progress" value={filter} onChange={setFilter}
               options={FILTERS.map((f) => ({ value: f.value, label: `${f.label} (${counts[f.value]})` }))} />
           </div>
           {visible.length > 0 && (
@@ -243,7 +243,7 @@ export default function LearningHub({ tracks = 'all', eyebrow = 'Your learning p
         </div>
       )}
 
-      <div className="space-y-3">
+      <div data-tour="uni-tracks" className="space-y-3">
         {visible.map((g) => (
           <TrackSection key={g.track.slug} track={g.track} lessons={g.lessons} done={done} scores={scores} isAdmin={isAdmin}
             open={openSet.has(g.track.slug)} onToggle={() => toggle(g.track.slug)}

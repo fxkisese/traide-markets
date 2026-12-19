@@ -92,9 +92,9 @@ export const Switch = ({ checked, onChange, label }) => (
 );
 
 /* ---------------------------------- Tabs ---------------------------------- */
-export function Tabs({ tabs, value, onChange, className, size = 'md' }) {
+export function Tabs({ tabs, value, onChange, className, size = 'md', ...rest }) {
   return (
-    <div role="tablist" className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-slate-900 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
+    <div role="tablist" {...rest} className={cn('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-slate-900 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
       {tabs.map((t) => {
         const v = typeof t === 'string' ? t : t.value;
         const Icon = t.icon;
@@ -299,8 +299,8 @@ export const Avatar = ({ name, src, size = 32, gradient, className, ring }) => (
   </span>
 );
 
-export const Segmented = ({ options, value, onChange, className, ariaLabel }) => (
-  <div role="group" aria-label={ariaLabel} className={cn('inline-flex rounded-lg bg-slate-900 p-0.5', className)}>
+export const Segmented = ({ options, value, onChange, className, ariaLabel, ...rest }) => (
+  <div role="group" aria-label={ariaLabel} {...rest} className={cn('inline-flex rounded-lg bg-slate-900 p-0.5', className)}>
     {options.map((o) => {
       const v = typeof o === 'string' ? o : o.value;
       return (

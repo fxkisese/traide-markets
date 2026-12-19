@@ -26,7 +26,7 @@ function TradeDetail({ t, account, onClose, onEdit, onDelete }) {
   return createPortal(
     <div className="fixed inset-0 z-[80] flex justify-end">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <aside className="relative h-full w-full max-w-xl animate-fadeUp overflow-y-auto border-l border-slate-800 bg-surface shadow-pop">
+      <aside data-tour="trade-detail" className="relative h-full w-full max-w-xl animate-fadeUp overflow-y-auto border-l border-slate-800 bg-surface shadow-pop">
         <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-800 bg-surface px-5 pb-4" style={{ paddingTop: 'calc(1rem + var(--safe-top, 0px))' }}>
           <span className={cn('grid h-9 w-9 place-items-center rounded-xl border', t.direction === 'Long' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-rose-500/30 bg-rose-500/10 text-rose-400')}>
             {t.direction === 'Long' ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
@@ -106,12 +106,12 @@ export default function Journal() {
     <div className="space-y-4">
       <PageHeader icon={BookOpenText} eyebrow="Execution" title="Trade Journal" subtitle="Every trade, every reason, every lesson. Global markets book." tone="emerald"
         actions={<>
-          <Button icon={Wallet} onClick={() => setAccountsOpen(true)}>Accounts{accounts.length ? ` (${accounts.length})` : ''}</Button>
-          <Button variant="primary" icon={Plus} onClick={() => { setEditing(null); setFormOpen(true); }}>Log trade</Button>
+          <Button data-tour="journal-accounts" icon={Wallet} onClick={() => setAccountsOpen(true)}>Accounts{accounts.length ? ` (${accounts.length})` : ''}</Button>
+          <Button data-tour="journal-log-trade" variant="primary" icon={Plus} onClick={() => { setEditing(null); setFormOpen(true); }}>Log trade</Button>
         </>} />
       <AccountManager open={accountsOpen} onClose={() => setAccountsOpen(false)} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div data-tour="journal-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Filtered trades" value={rows.length} sub={`${rows.filter((r) => r.status === 'open').length} open`} />
         <Stat label="Net P&L" value={`${usd(st.net, { sign: true, dp: 0 })}`} valueClass={st.net >= 0 ? 'text-emerald-400' : 'text-rose-400'} />
         <Stat label="Win rate" value={`${st.winRate.toFixed(1)}%`} />
@@ -119,9 +119,9 @@ export default function Journal() {
         <Stat label="Checklist rate" value={`${rows.length ? Math.round((rows.filter((r) => r.checklist_completed).length / rows.length) * 100) : 0}%`} className="col-span-2 lg:col-span-1" />
       </div>
 
-      <Card>
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/70 p-3">
-          <div className="relative min-w-[200px] flex-1">
+      <Card data-tour="journal-list">
+        <div data-tour="journal-filters" className="flex flex-wrap items-center gap-2 border-b border-slate-800/70 p-3">
+          <div data-tour="journal-search" className="relative min-w-[200px] flex-1">
             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <Input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search symbol, setup, notes, tags…" className="h-8 pl-8 text-xs" />
           </div>
@@ -129,7 +129,7 @@ export default function Journal() {
           <Select className="h-8 w-auto py-0 text-xs" value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })} options={[{ value: 'all', label: 'All outcomes' }, { value: 'win', label: 'Winners' }, { value: 'loss', label: 'Losers' }]} />
           <Select className="h-8 w-auto py-0 text-xs" value={f.asset} onChange={(e) => setF({ ...f, asset: e.target.value })} options={[{ value: 'all', label: 'All assets' }, 'forex', 'indices', 'stocks', 'crypto', 'commodities']} />
           <Select className="h-8 w-auto py-0 text-xs" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })} options={[{ value: 'all', label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} />
-          <Tabs size="sm" value={view} onChange={setView} tabs={[{ value: 'table', label: '', icon: LayoutList }, { value: 'cards', label: '', icon: LayoutGrid }]} />
+          <Tabs data-tour="journal-view-toggle" aria-label="Table or card view" size="sm" value={view} onChange={setView} tabs={[{ value: 'table', label: '', icon: LayoutList }, { value: 'cards', label: '', icon: LayoutGrid }]} />
         </div>
 
         {rows.length === 0 ? (

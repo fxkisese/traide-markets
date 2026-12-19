@@ -61,7 +61,7 @@ export default function LogZiidiTrade({ open, onClose }) {
 
   return (
     <Dialog open={open} onClose={onClose} size="lg" icon={Landmark} title={analysis ? 'AI trade analysis' : 'Log NSE trade'} subtitle={analysis ? `${analysis.trade.ticker} · ${analysis.verdict}` : 'Record an execution from Ziidi Trader or your broker'}
-      footer={analysis ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="success" loading={saving} onClick={submit} disabled={!value}>Log & analyse</Button></>}>
+      footer={analysis ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button variant="ghost" onClick={onClose}>Cancel</Button><Button data-tour="nse-form-submit" variant="success" loading={saving} onClick={submit} disabled={!value}>Log & analyse</Button></>}>
       {analysis ? (
         <div className="flex flex-col gap-5 sm:flex-row">
           <div className="flex flex-col items-center gap-2">
@@ -78,7 +78,7 @@ export default function LogZiidiTrade({ open, onClose }) {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label="Stock" className="col-span-2">
-              <Select value={f.ticker} onChange={(e) => { const t = e.target.value; setF((x) => ({ ...x, ticker: t, price_kes: priceStore.getQuote(t).price })); }}
+              <Select data-tour="nse-form-stock" value={f.ticker} onChange={(e) => { const t = e.target.value; setF((x) => ({ ...x, ticker: t, price_kes: priceStore.getQuote(t).price })); }}
                 options={NSE_STOCKS.map((st) => ({ value: st.ticker, label: `${st.ticker} · ${st.name}` }))} />
             </Field>
             <Field label="Action">
@@ -89,19 +89,19 @@ export default function LogZiidiTrade({ open, onClose }) {
               </div>
             </Field>
             <Field label="Date"><Input type="date" value={f.trade_date || ''} onChange={set('trade_date')} /></Field>
-            <Field label="Quantity (shares)"><Input type="number" min="1" value={f.quantity ?? ''} onChange={set('quantity')} /></Field>
+            <Field label="Quantity (shares)"><Input data-tour="nse-form-qty" type="number" min="1" value={f.quantity ?? ''} onChange={set('quantity')} /></Field>
             <Field label="Price (KES)" hint={`Live: ${priceStore.getQuote(f.ticker || 'SCOM')?.price.toFixed(2)}`}><Input type="number" step="0.05" value={f.price_kes ?? ''} onChange={set('price_kes')} /></Field>
             <Field label="Executed via" className="col-span-2"><Select value={f.executed_via} onChange={set('executed_via')} options={[{ value: 'ziidi_trader', label: 'Ziidi Trader' }, { value: 'broker_app', label: 'Broker app' }, { value: 'broker_desk', label: 'Broker dealing desk' }, { value: 'other', label: 'Other' }]} /></Field>
           </div>
 
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-800 bg-slate-800 sm:grid-cols-4">
+          <div data-tour="nse-form-costs" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-800 bg-slate-800 sm:grid-cols-4">
             {[['Consideration', `KES ${fmtKES(value)}`], [`Est. fees (${(feeRate * 100).toFixed(2)}%)`, `KES ${fmtKES(fee)}`], ['Total cost', `KES ${fmtKES(value + (f.action === 'buy' ? fee : -fee))}`], ['Break-even', breakeven ? `KES ${breakeven.toFixed(2)}` : '—']].map(([l, v]) => (
               <div key={l} className="bg-slate-950/90 px-3 py-2.5"><p className="label !text-xxs">{l}</p><p className="num mt-0.5 text-[13px] font-semibold text-slate-50">{v}</p></div>
             ))}
           </div>
 
           <Field label="How are you feeling?">
-            <div className="grid grid-cols-5 gap-1.5">
+            <div data-tour="nse-form-feeling" className="grid grid-cols-5 gap-1.5">
               {EMOS.map(([e, em]) => (
                 <button type="button" key={e} onClick={() => setF((x) => ({ ...x, emotion_tag: e }))} className={cn('flex flex-col items-center gap-1 rounded-lg border py-2 text-2xs capitalize transition', f.emotion_tag === e ? 'border-blue-500/50 bg-blue-500/10 text-slate-50' : 'border-slate-800 text-slate-500 hover:border-slate-700')}>
                   <span className="text-base">{em}</span>{e}
@@ -109,7 +109,7 @@ export default function LogZiidiTrade({ open, onClose }) {
               ))}
             </div>
           </Field>
-          <Field label="Reasoning / thesis"><Textarea value={f.reasoning || ''} onChange={set('reasoning')} placeholder="Why this stock, why now? What would make you wrong?" /></Field>
+          <Field label="Reasoning / thesis"><Textarea data-tour="nse-form-reasoning" value={f.reasoning || ''} onChange={set('reasoning')} placeholder="Why this stock, why now? What would make you wrong?" /></Field>
 
           {warnings.length > 0 && (
             <div className="space-y-1.5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">

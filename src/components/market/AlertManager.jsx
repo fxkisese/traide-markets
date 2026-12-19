@@ -34,13 +34,13 @@ export default function AlertManager() {
   }, [quotes, alerts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Card>
+    <Card data-tour="mi-alerts">
       <CardHeader label="Monitoring" title="Price alerts" icon={Bell} iconTone="text-amber-400" actions={<Badge tone="amber">{alerts.filter((a) => a.is_active).length} armed</Badge>} />
-      <form className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 border-b border-slate-800/70 p-3" onSubmit={(e) => { e.preventDefault(); if (!f.threshold) return; create.mutate({ user_email: user.email, alert_type: f.symbol === 'VIX' ? 'vix_level' : 'price_change', symbol: f.symbol, condition: f.condition, threshold: Number(f.threshold), is_active: true, notification_type: 'in_app' }); setF({ ...f, threshold: '' }); }}>
+      <form data-tour="mi-alert-form" className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 border-b border-slate-800/70 p-3" onSubmit={(e) => { e.preventDefault(); if (!f.threshold) return; create.mutate({ user_email: user.email, alert_type: f.symbol === 'VIX' ? 'vix_level' : 'price_change', symbol: f.symbol, condition: f.condition, threshold: Number(f.threshold), is_active: true, notification_type: 'in_app' }); setF({ ...f, threshold: '' }); }}>
         <Select className="h-8 py-0 text-xs" value={f.symbol} onChange={(e) => setF({ ...f, symbol: e.target.value, threshold: quotes[e.target.value]?.price.toFixed(2) })} options={SYMBOLS} />
         <Select className="h-8 py-0 text-xs" value={f.condition} onChange={(e) => setF({ ...f, condition: e.target.value })} options={['above', 'below']} />
-        <Input className="h-8 text-xs" type="number" step="any" placeholder={quotes[f.symbol]?.price.toFixed(2)} value={f.threshold} onChange={(e) => setF({ ...f, threshold: e.target.value })} />
-        <Button size="icon" variant="primary" type="submit" aria-label="Add alert"><Plus className="h-3.5 w-3.5" /></Button>
+        <Input data-tour="mi-alert-level" aria-label="Alert price" className="h-8 text-xs" type="number" step="any" placeholder={quotes[f.symbol]?.price.toFixed(2)} value={f.threshold} onChange={(e) => setF({ ...f, threshold: e.target.value })} />
+        <Button data-tour="mi-alert-add" size="icon" variant="primary" type="submit" aria-label="Add alert"><Plus className="h-3.5 w-3.5" /></Button>
       </form>
       {alerts.length === 0 ? <Empty icon={Bell} title="No alerts" /> : (
         <div className="divide-y divide-slate-800/50">

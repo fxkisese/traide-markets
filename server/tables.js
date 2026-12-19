@@ -6,6 +6,8 @@ const owner = {
   SocialNotification: 'social_notification', Follow: 'follow', Alert: 'alert', SignalRating: 'signal_rating',
   NoteRating: 'note_rating', MutedUser: 'muted_user', MutedTopic: 'muted_topic', DashboardLayout: 'dashboard_layout',
   SupplyDemandZone: 'supply_demand_zone',
+  // Help Center: which guided tours this user finished (db/migrations/0005_user_onboarding.sql).
+  UserOnboarding: 'user_onboarding',
 };
 const open = {
   SocialPost: 'social_post', SocialComment: 'social_comment', SocialRoom: 'social_room',

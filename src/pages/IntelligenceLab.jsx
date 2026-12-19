@@ -58,7 +58,7 @@ export default function IntelligenceLab() {
       <PageHeader icon={FlaskConical} eyebrow="Intelligence" title="Intelligence Lab" subtitle="Macro drivers, cross-asset relationships, regime detection and scenario testing" tone="purple" />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-        <Card>
+        <Card data-tour="lab-matrix">
           <CardHeader label="60-day daily returns" title="Cross-asset correlation matrix" icon={Grid3x3} iconTone="text-purple-400" />
           <div className="overflow-x-auto p-4">
             <div className="grid min-w-[560px] gap-0.5" style={{ gridTemplateColumns: `64px repeat(${MATRIX.length}, 1fr)` }}>
@@ -77,7 +77,7 @@ export default function IntelligenceLab() {
             <p className="mt-2 text-center text-2xs text-slate-600">Computed on simulated series. Low cross-correlation means diversification benefit.</p>
           </div>
         </Card>
-        <Card className="flex flex-col items-center p-5 text-center">
+        <Card data-tour="lab-regime" className="flex flex-col items-center p-5 text-center">
           <Compass className="h-5 w-5 text-cyan-400" />
           <p className="label mt-2">Global risk regime</p>
           <div className="mt-4"><ScoreRing value={regime} size={150} label={regime > 60 ? 'Risk-on' : regime < 40 ? 'Risk-off' : 'Mixed'} tone={regime > 60 ? '#10b981' : regime < 40 ? '#f43f5e' : '#f59e0b'} /></div>
@@ -91,9 +91,9 @@ export default function IntelligenceLab() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
+        <Card data-tour="lab-scenario">
           <CardHeader label="What-if" title="Kenya macro scenario simulator" icon={SlidersHorizontal} iconTone="text-amber-400" actions={<Badge tone="slate">illustrative model</Badge>} />
-          <div className="grid gap-4 p-4 sm:grid-cols-3">
+          <div data-tour="lab-sliders" className="grid gap-4 p-4 sm:grid-cols-3">
             {[['fx', 'KES depreciation', '%', -5, 15, 0.5], ['oil', 'Oil price shock', '%', -30, 40, 1], ['rate', 'CBK rate change', 'pp', -2, 2, 0.25]].map(([k, l, u, mn, mx, st]) => (
               <div key={k}>
                 <div className="mb-1.5 flex justify-between text-xs"><span className="text-slate-400">{l}</span><span className="num font-semibold text-slate-50">{shock[k] > 0 ? '+' : ''}{shock[k]}{u}</span></div>
@@ -101,7 +101,7 @@ export default function IntelligenceLab() {
               </div>
             ))}
           </div>
-          <div className="h-[260px] px-3 pb-3">
+          <div data-tour="lab-impact" className="h-[260px] px-3 pb-3">
             <ResponsiveContainer>
               <BarChart data={impact} layout="vertical" margin={{ left: 10, right: 20 }}>
                 <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={(v) => `${v.toFixed(1)}%`} />
@@ -115,7 +115,7 @@ export default function IntelligenceLab() {
           <p className="flex gap-2 border-t border-slate-800/70 px-4 py-3 text-xs text-slate-400"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-400" />Best positioned: <span className="text-emerald-400">{impact[0].sector}</span>. Most exposed: <span className="text-rose-400">{impact.at(-1).sector}</span>. Banks tend to benefit from higher rates via margins. Importers and FX-indebted utilities suffer most from a weaker shilling.</p>
         </Card>
 
-        <Card>
+        <Card data-tour="lab-strength">
           <CardHeader label="Rotation" title="Sector relative strength" icon={Layers} />
           <div className="overflow-x-auto">
             <table className="w-full text-xs">

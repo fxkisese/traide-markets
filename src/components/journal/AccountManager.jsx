@@ -40,9 +40,9 @@ export function AccountForm({ initial, onSaved, onCancel }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Account name"><Input autoFocus value={f.name} onChange={set('name')} placeholder="e.g. FTMO 100K, Live USD" required /></Field>
+        <Field label="Account name"><Input data-tour="account-form-name" autoFocus value={f.name} onChange={set('name')} placeholder="e.g. FTMO 100K, Live USD" required /></Field>
         <Field label="Type"><Select value={f.type} onChange={set('type')} options={['Live', 'Demo', 'Prop']} /></Field>
-        <Field label="Starting balance ($)"><Input type="number" step="any" min="0" value={f.size} onChange={set('size')} required /></Field>
+        <Field label="Starting balance ($)"><Input data-tour="account-form-size" type="number" step="any" min="0" value={f.size} onChange={set('size')} required /></Field>
         <Field label="Status"><Select value={f.status} onChange={set('status')} options={['Active', 'Passed', 'Failed', 'Closed']} /></Field>
         <Field label="Max drawdown (%)"><Input type="number" step="any" value={f.max_drawdown_percent ?? ''} onChange={set('max_drawdown_percent')} /></Field>
         <Field label="Daily loss limit (%)"><Input type="number" step="any" value={f.daily_drawdown_percent ?? ''} onChange={set('daily_drawdown_percent')} /></Field>
@@ -61,7 +61,7 @@ export function AccountForm({ initial, onSaved, onCancel }) {
       {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
       <div className="flex justify-end gap-2">
         {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" variant="primary" loading={create.isPending || update.isPending}>{initial ? 'Save account' : 'Add account'}</Button>
+        <Button data-tour="account-form-save" type="submit" variant="primary" loading={create.isPending || update.isPending}>{initial ? 'Save account' : 'Add account'}</Button>
       </div>
     </form>
   );
@@ -88,7 +88,7 @@ export default function AccountManager({ open, onClose, startWithNew = false, on
           onSaved={(acc) => { if (editing === 'new') onCreated?.(acc); if (startWithNew && editing === 'new') onClose(); else setEditing(null); }}
           onCancel={() => (startWithNew ? onClose() : setEditing(null))} />
       ) : (
-        <div className="space-y-3">
+        <div data-tour="accounts-list" className="space-y-3">
           {accounts.length === 0 ? (
             <Empty icon={Wallet} title="No accounts yet" body="Add the account you trade on: live, demo, or a prop firm challenge." />
           ) : (
@@ -105,7 +105,7 @@ export default function AccountManager({ open, onClose, startWithNew = false, on
               ))}
             </ul>
           )}
-          <Button variant="primary" className="w-full" icon={Plus} onClick={() => setEditing('new')}>Add account</Button>
+          <Button data-tour="accounts-add" variant="primary" className="w-full" icon={Plus} onClick={() => setEditing('new')}>Add account</Button>
         </div>
       )}
     </Dialog>

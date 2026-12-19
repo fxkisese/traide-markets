@@ -91,7 +91,7 @@ export default function Migration() {
   return (
     <div className="space-y-4">
       <PageHeader icon={Import} eyebrow="Account" title="Migration" subtitle="Bring your history from another journal, broker statement or spreadsheet" tone="emerald" />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div data-tour="import-formats" className="grid gap-4 lg:grid-cols-3">
         {[[FileSpreadsheet, 'CSV from any journal', 'Columns are auto-detected and mapped. Review before importing.'], [FileJson, 'TRAIDE JSON export', 'Restores a full backup from Profile → Export, including all entities.'], [Table2, 'Broker statements', 'Export your statement to CSV, then map the columns here.']].map(([I, t, d]) => (
           <Card key={t} className="p-4"><I className="h-5 w-5 text-emerald-400" /><p className="mt-2 text-[13px] font-semibold text-slate-50">{t}</p><p className="mt-1 text-xs text-slate-500">{d}</p></Card>
         ))}
@@ -99,13 +99,13 @@ export default function Migration() {
       {saved && (
         <Card>
           <CardHeader label="Found in this browser" title={`${countImportable(saved)} records from the browser-only version`} icon={HardDrive}
-            actions={<Button variant="success" icon={ArrowRight} disabled={movingSaved} onClick={moveSaved}>{movingSaved ? 'Importing…' : 'Import into my account'}</Button>} />
+            actions={<Button data-tour="import-saved" variant="success" icon={ArrowRight} disabled={movingSaved} onClick={moveSaved}>{movingSaved ? 'Importing…' : 'Import into my account'}</Button>} />
           <p className="px-4 pb-4 text-xs text-slate-500">Your trades, notes and settings saved by the old version stay in this browser until you import them. Only your own records are copied; demo community posts are left out. Importing twice does not create duplicates.</p>
         </Card>
       )}
       <Card>
-        <CardHeader label="Step 1" title="Choose file" icon={Upload} actions={<Select className="h-8 w-48 py-0 text-xs" value={target} onChange={(e) => setTarget(e.target.value)} options={[{ value: 'Trade', label: 'Into: Global journal' }, { value: 'NSETrade', label: 'Into: NSE journal' }]} />} />
-        <label className="m-4 flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-950/40 py-10 text-xs text-slate-500 transition hover:border-emerald-500/50 hover:text-slate-300">
+        <CardHeader label="Step 1" title="Choose file" icon={Upload} actions={<Select data-tour="import-target" aria-label="Import into" className="h-8 w-48 py-0 text-xs" value={target} onChange={(e) => setTarget(e.target.value)} options={[{ value: 'Trade', label: 'Into: Global journal' }, { value: 'NSETrade', label: 'Into: NSE journal' }]} />} />
+        <label data-tour="import-drop" className="m-4 flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-950/40 py-10 text-xs text-slate-500 transition hover:border-emerald-500/50 hover:text-slate-300">
           <Upload className="h-6 w-6" /><span className="text-sm text-slate-300">Drop a .csv or .json file, or click to browse</span>
           <input type="file" accept=".csv,.json" hidden onChange={(e) => e.target.files[0] && onFile(e.target.files[0])} />
         </label>
@@ -113,7 +113,7 @@ export default function Migration() {
       </Card>
       {rows && (
         <Card>
-          <CardHeader label="Step 2" title={`Map columns · ${rows.length - 1} rows detected`} icon={Table2} actions={<Button variant="success" icon={ArrowRight} onClick={run}>Import {rows.length - 1} rows</Button>} />
+          <CardHeader label="Step 2" title={`Map columns · ${rows.length - 1} rows detected`} icon={Table2} actions={<Button data-tour="import-run" variant="success" icon={ArrowRight} onClick={run}>Import {rows.length - 1} rows</Button>} />
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>

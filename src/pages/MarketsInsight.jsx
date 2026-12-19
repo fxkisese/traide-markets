@@ -23,7 +23,7 @@ function EconomicCalendarWidget() {
     { day: 20, region: '🇰🇪', name: 'CBK Monetary Policy Committee', impact: 'high' },
   ];
   return (
-    <Card>
+    <Card data-tour="mi-calendar">
       <CardHeader label="Schedule" title="Economic calendar" icon={CalendarClock} iconTone="text-blue-400" actions={<Badge tone="slate">illustrative</Badge>} />
       <div className="divide-y divide-slate-800/50">
         {events.map((e) => (
@@ -47,9 +47,9 @@ export default function MarketsInsight() {
   return (
     <div className="space-y-4">
       <PageHeader icon={Globe2} eyebrow="Intelligence" title="Markets Insight" subtitle="Global macro, cross-asset narratives and what they mean for Kenya" tone="cyan"
-        actions={<Button variant="ghost" icon={RefreshCw} loading={isFetching} onClick={() => qc.invalidateQueries({ queryKey: ['ai', 'narratives'] })}>Refresh narratives</Button>} />
+        actions={<Button data-tour="mi-refresh" variant="ghost" icon={RefreshCw} loading={isFetching} onClick={() => qc.invalidateQueries({ queryKey: ['ai', 'narratives'] })}>Refresh narratives</Button>} />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div data-tour="mi-prices" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {ASSET_GROUPS.map(([k, l]) => (
           <Card key={k} className="p-3">
             <p className="label mb-2">{l}</p>
@@ -71,7 +71,7 @@ export default function MarketsInsight() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
-        <Card>
+        <Card data-tour="mi-narratives">
           <CardHeader label="Narrative engine" title="What's driving markets" icon={Newspaper} iconTone="text-purple-400" actions={<Badge tone="purple">AI</Badge>} />
           <div className="grid gap-3 p-4 md:grid-cols-2">
             {!data && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-40" />)}

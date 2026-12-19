@@ -70,17 +70,17 @@ export default function ChatInterface({ channel = 'coach', starter = ['How am I 
         <div ref={endRef} />
       </div>
       <div className="border-t border-slate-800/80 p-3">
-        <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+        <div data-tour="coach-suggestions" className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
           {suggestions.map((s) => (
             <button key={s} onClick={() => send(s)} disabled={busy} className="shrink-0 rounded-full border border-slate-700/80 bg-slate-900/60 px-3 py-1 text-2xs text-slate-300 transition hover:border-purple-500/50 hover:text-slate-50">{s}</button>
           ))}
         </div>
         <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-end gap-2">
           {!compact && msgs.length > 0 && <Button type="button" size="icon" variant="ghost" onClick={() => setMsgs([])} title="Clear conversation"><Trash2 className="h-3.5 w-3.5" /></Button>}
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1}
+          <textarea data-tour="coach-input" value={input} onChange={(e) => setInput(e.target.value)} rows={1}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
             placeholder="Ask your coach… (Enter to send)" className="input max-h-32 min-h-[38px] flex-1 resize-none py-2" />
-          <Button type="submit" variant="primary" size="icon" className="h-[38px] w-[38px]" disabled={!input.trim() || busy} aria-label="Send"><Send className="h-4 w-4" /></Button>
+          <Button data-tour="coach-send" type="submit" variant="primary" size="icon" className="h-[38px] w-[38px]" disabled={!input.trim() || busy} aria-label="Send"><Send className="h-4 w-4" /></Button>
         </form>
       </div>
     </div>

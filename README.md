@@ -219,7 +219,7 @@ src/api/
 
 | Group | Entities | Rule |
 | --- | --- | --- |
-| owner | NSETrade, NSEWatchlist, Trade, Account, ChecklistItem, EmotionLog, Note, LearningProgress, LearningProfile, SocialLike, SocialBookmark, SocialNotification, Follow, Alert, SignalRating, NoteRating, MutedUser, MutedTopic, DashboardLayout, SupplyDemandZone | Only the creator can see or change a row. |
+| owner | NSETrade, NSEWatchlist, Trade, Account, ChecklistItem, EmotionLog, Note, LearningProgress, LearningProfile, SocialLike, SocialBookmark, SocialNotification, Follow, Alert, SignalRating, NoteRating, MutedUser, MutedTopic, DashboardLayout, SupplyDemandZone, UserOnboarding | Only the creator can see or change a row. |
 | open | SocialPost, SocialComment, SocialRoom, ResearchSource, Report | Every signed-in user can read. Only the creator or an admin can change a row, and others can only bump `*_count` fields. Rooms and sources are admin-write only. Reports are visible to their reporter and admins. |
 | admin | StrategySignal, StrategyConfig, BotRun, BotOrder, BotPosition, BotAuditLog | Admins only. |
 

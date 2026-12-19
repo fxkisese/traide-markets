@@ -40,20 +40,20 @@ export default function Coach() {
       <PageHeader icon={Bot} eyebrow="Mind" title="Coach AI" subtitle="A trading mentor that reads your journal, your rules and live global markets" tone="purple"
         actions={<Badge tone="purple" dot="pulse">Context-aware</Badge>} />
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
-        <Card className="flex h-[calc(100vh-220px)] min-h-[560px] flex-col overflow-hidden">
+        <Card data-tour="coach-chat" className="flex h-[calc(100vh-220px)] min-h-[560px] flex-col overflow-hidden">
           <CardHeader label="Session" title="Mentor chat" icon={Sparkles} iconTone="text-purple-400" actions={<Badge tone="emerald" dot="pulse">online</Badge>} />
           <ChatInterface channel="coach" className="relative flex-1" />
         </Card>
 
         <div className="space-y-4">
-          <Card>
+          <Card data-tour="coach-style">
             <CardHeader label="Coach style" title="How should I talk to you?" icon={Target} />
             <div className="space-y-2 p-4">
               <Segmented className="w-full [&>button]:flex-1" options={[{ value: 'supportive', label: 'Supportive' }, { value: 'balanced', label: 'Balanced' }, { value: 'tough', label: 'Tough love' }]} value={user?.coach_mode || 'balanced'} onChange={(m) => mode.mutate(m)} />
               <p className="text-2xs text-slate-500">{{ supportive: 'Encouraging, focused on progress.', balanced: 'Clear, direct, constructive.', tough: 'No sugar-coating. Brutally honest about leaks.' }[user?.coach_mode || 'balanced']}</p>
             </div>
           </Card>
-          <Card>
+          <Card data-tour="coach-context">
             <CardHeader label="What I know about you" title="Context" icon={Brain} iconTone="text-purple-400" />
             <div className="grid grid-cols-2 gap-2 p-4 text-xs">
               {[['Trades logged', trades.length + nse.length], ['Net P&L', usd(st.net, { sign: true, dp: 0, compact: Math.abs(st.net) >= 1e5 })], ['Win rate', st.winRate == null ? '—' : `${st.winRate.toFixed(0)}%`], ['Profit factor', st.profitFactor == null ? '—' : Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞'], ['Max risk', user?.max_risk_per_trade != null ? `${user.max_risk_per_trade}%` : '—'], ['Capital', user?.account_balance_kes != null ? `KES ${fmtKES(user.account_balance_kes, { compact: true })}` : '—']].map(([l, v]) => (
@@ -61,7 +61,7 @@ export default function Coach() {
               ))}
             </div>
           </Card>
-          <Card>
+          <Card data-tour="coach-prompts">
             <CardHeader label="Smart prompts" title="Try asking" icon={Sparkles} />
             <div className="space-y-3 p-4">
               {PROMPTS.map((p) => (

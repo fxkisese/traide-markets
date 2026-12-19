@@ -46,7 +46,7 @@ export default function NewsFeed({ symbols = [], className, enabled = true }) {
   const delayed = data && (data.stale || (data.error && !data.items.length));
 
   return (
-    <Card className={cn('flex flex-col overflow-hidden', className)}>
+    <Card data-tour="news-feed" className={cn('flex flex-col overflow-hidden', className)}>
       <CardHeader label="Headlines" title="Market news" icon={Newspaper} iconTone="text-blue-400"
         actions={delayed && <span className="flex items-center gap-1 text-2xs text-amber-400/90" title={data.error || 'Showing the last saved headlines'}><Clock className="h-2.5 w-2.5" />delayed</span>} />
       <div className="border-b border-slate-800/60 px-3 py-2">

@@ -39,10 +39,10 @@ export default function MarketAnalyzer() {
   return (
     <div className="space-y-4">
       <PageHeader icon={ScanSearch} eyebrow="Intelligence" title="Market Analyzer" subtitle="Deep technical read on any instrument: structure, momentum, volatility, levels" tone="blue"
-        actions={<Select className="w-72" value={sym} onChange={(e) => setSym(e.target.value)} options={ALL} />} />
+        actions={<Select data-tour="ma-picker" aria-label="Choose an instrument" className="w-72" value={sym} onChange={(e) => setSym(e.target.value)} options={ALL} />} />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-        <Card>
+        <Card data-tour="ma-chart">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800/70 p-4">
             <div><p className="label">{STOCK_MAP[sym]?.sector ?? GLOBAL_MAP[sym]?.asset}</p><p className="mt-0.5 text-lg font-semibold text-slate-50">{STOCK_MAP[sym]?.name ?? GLOBAL_MAP[sym]?.name}</p></div>
             <LivePriceDisplay ticker={sym} size="lg" />
@@ -80,7 +80,7 @@ export default function MarketAnalyzer() {
         </Card>
 
         <div className="space-y-4">
-          <Card className="p-5 text-center">
+          <Card data-tour="ma-consensus" className="p-5 text-center">
             <p className="label">Technical consensus</p>
             <p className={cn('mt-2 text-2xl font-bold', verdict[1] === 'emerald' ? 'text-emerald-400' : verdict[1] === 'rose' ? 'text-rose-400' : 'text-amber-400')}>{verdict[0]}</p>
             <div className="mx-auto mt-3 flex max-w-[220px] gap-1">{a.sig.map((s, i) => <span key={i} className={cn('h-2 flex-1 rounded-full', s[1] ? 'bg-emerald-500' : 'bg-rose-500')} />)}</div>
@@ -92,7 +92,7 @@ export default function MarketAnalyzer() {
               {a.sig.map(([l, v]) => <div key={l} className="flex items-center justify-between px-4 py-2 text-xs"><span className="text-slate-400">{l}</span><Badge tone={v ? 'emerald' : 'rose'}>{v ? 'bullish' : 'bearish'}</Badge></div>)}
             </div>
           </Card>
-          <Card>
+          <Card data-tour="ma-pivots">
             <CardHeader label="Levels" title="Daily pivots" icon={Target} iconTone="text-amber-400" />
             <div className="space-y-1 p-3">
               {['R2', 'R1', 'P', 'S1', 'S2'].map((k) => {

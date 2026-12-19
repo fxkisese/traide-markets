@@ -15,7 +15,7 @@ function PracticeSection({ drill, setDrill }) {
   const chips = [{ value: '', label: 'Free practice' }, ...DRILLS];
   return (
     <div className="space-y-4">
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Drills">
+      <div data-tour="practice-drills" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Drills">
         {chips.map((d) => {
           const on = (drill || '') === d.value;
           return (
@@ -110,8 +110,8 @@ export default function TradingUniversity() {
   return (
     <div className="space-y-4">
       <PageHeader icon={GraduationCap} eyebrow="Learn" title="Trading University" subtitle="Structured curriculum, deliberate practice, battle-tested playbooks" tone="blue" />
-      <Tabs value={tab} onChange={setTab} tabs={tabs} />
-      <div key={tab} className="animate-fadeUp space-y-4">
+      <Tabs data-tour="uni-tabs" value={tab} onChange={setTab} tabs={tabs} />
+      <div key={tab} data-tour={`uni-tab-${tab}`} className="animate-fadeUp space-y-4">
         {tab === 'learn' && <LearningHub tracks="all" />}
         {tab === 'practice' && <PracticeSection drill={DRILLS.some((d) => d.value === drill) ? drill : ''} setDrill={setDrill} />}
 

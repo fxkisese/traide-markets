@@ -47,7 +47,7 @@ function RecoveryProtocol() {
   ];
   const n = Object.values(done).filter(Boolean).length;
   return (
-    <Card>
+    <Card data-tour="psych-recovery">
       <CardHeader label="When on tilt" title="Recovery protocol" icon={LifeBuoy} iconTone="text-emerald-400" actions={<span className="num text-xs text-slate-400">{n}/{steps.length}</span>} />
       <div className="p-4">
         <Progress value={n} max={steps.length} tone="emerald" className="mb-4" />
@@ -96,9 +96,9 @@ export default function Psychology() {
   return (
     <div className="space-y-4">
       <PageHeader icon={Brain} eyebrow="Mind" title="Psychology" subtitle="Your edge lives between your ears. Measure it." tone="purple"
-        actions={<Button variant="primary" icon={Plus} onClick={() => setOpen(true)}>Log emotion</Button>} />
+        actions={<Button data-tour="psych-log" variant="primary" icon={Plus} onClick={() => setOpen(true)}>Log emotion</Button>} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="psych-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Tilt meter" value={`${currentTilt}`} sub={currentTilt > 60 ? 'Elevated: size down' : currentTilt > 35 ? 'Moderate' : 'Composed'} icon={Flame} tone={currentTilt > 60 ? 'rose' : currentTilt > 35 ? 'amber' : 'emerald'} valueClass={currentTilt > 60 ? 'text-rose-400' : currentTilt > 35 ? 'text-amber-400' : 'text-emerald-400'} />
         <Stat label="Avg intensity" value={`${intensityAvg.toFixed(1)}/10`} sub={`${logs.length} check-ins`} icon={HeartPulse} tone="purple" />
         <Stat label="Revenge trades" value={revenge.length} sub={`net ${usd(sum(revenge, (t) => t.pnl), { dp: 0, sign: true })}`} icon={Activity} tone="rose" />
@@ -106,7 +106,7 @@ export default function Psychology() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        <Card data-tour="psych-tilt" className="xl:col-span-2">
           <CardHeader label="Behavioural" title="Tilt curve" icon={Flame} iconTone="text-rose-400" actions={<Badge tone={currentTilt > 60 ? 'rose' : 'emerald'}>{currentTilt > 60 ? 'on tilt' : 'in control'}</Badge>} />
           <div className="h-[260px] p-3">
             <ResponsiveContainer>
@@ -138,7 +138,7 @@ export default function Psychology() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
+        <Card data-tour="psych-heatmap">
           <CardHeader label="Emotion × session" title="P&L heatmap" icon={Grid3x3} />
           <EmotionPnLHeatmap trades={trades} />
         </Card>
@@ -187,15 +187,15 @@ export default function Psychology() {
       </div>
 
       <Dialog open={open} onClose={() => setOpen(false)} icon={HeartPulse} title="Emotional check-in" subtitle="Takes 20 seconds. Pays for years."
-        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" onClick={() => { create.mutate({ ...f, intensity: Number(f.intensity), triggers: f.triggers.split(',').map((x) => x.trim()).filter(Boolean) }, { onSuccess: () => setOpen(false) }); }}>Save check-in</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button data-tour="psych-form-save" variant="primary" onClick={() => { create.mutate({ ...f, intensity: Number(f.intensity), triggers: f.triggers.split(',').map((x) => x.trim()).filter(Boolean) }, { onSuccess: () => setOpen(false) }); }}>Save check-in</Button></>}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Before"><Select value={f.pre_trade_emotion} onChange={(e) => setF({ ...f, pre_trade_emotion: e.target.value })} options={['calm', 'focused', 'confident', 'excited', 'anxious', 'fomo', 'tired', 'bored']} /></Field>
+            <Field label="Before"><Select data-tour="psych-form-before" value={f.pre_trade_emotion} onChange={(e) => setF({ ...f, pre_trade_emotion: e.target.value })} options={['calm', 'focused', 'confident', 'excited', 'anxious', 'fomo', 'tired', 'bored']} /></Field>
             <Field label="During"><Select value={f.during_trade_emotion} onChange={(e) => setF({ ...f, during_trade_emotion: e.target.value })} options={['steady', 'patient', 'anxious', 'greedy', 'fearful']} /></Field>
             <Field label="After"><Select value={f.post_trade_emotion} onChange={(e) => setF({ ...f, post_trade_emotion: e.target.value })} options={['satisfied', 'neutral', 'relieved', 'frustrated', 'regretful']} /></Field>
           </div>
           <Field label={`Intensity · ${f.intensity}/10`}>
-            <input type="range" min="1" max="10" value={f.intensity} onChange={(e) => setF({ ...f, intensity: e.target.value })} className="w-full accent-purple-500" />
+            <input data-tour="psych-form-intensity" type="range" min="1" max="10" value={f.intensity} onChange={(e) => setF({ ...f, intensity: e.target.value })} className="w-full accent-purple-500" />
           </Field>
           <Field label="Triggers (comma separated)"><Input value={f.triggers} onChange={(e) => setF({ ...f, triggers: e.target.value })} placeholder="previous loss, social media, news" /></Field>
           <Field label="Notes"><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="What's going on in your head?" /></Field>

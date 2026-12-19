@@ -82,7 +82,7 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
 
   return (
     <Dialog open={open} onClose={onClose} size="lg" icon={NotebookPen} title={initial ? 'Edit trade' : 'Log a trade'} subtitle="Global markets journal · forex, indices, crypto, commodities"
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} loading={saving}>{initial ? 'Save changes' : 'Log trade'}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button data-tour="trade-form-save" variant="primary" onClick={submit} loading={saving}>{initial ? 'Save changes' : 'Log trade'}</Button></>}>
       {addingAccount && (
         <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
           <p className="mb-3 text-sm font-semibold text-slate-100">{accounts.length ? 'New trading account' : 'Add your first trading account'}</p>
@@ -94,7 +94,7 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
       <form onSubmit={submit} className="space-y-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label="Symbol" className="col-span-2 sm:col-span-1">
-            <Select value={f.symbol} onChange={(e) => changeSymbol(e.target.value)}
+            <Select data-tour="trade-form-symbol" value={f.symbol} onChange={(e) => changeSymbol(e.target.value)}
               options={GLOBAL_SYMBOLS.filter((g) => g.ticker !== 'VIX').map((g) => ({ value: g.ticker, label: g.ticker }))} />
           </Field>
           <Field label="Direction" className="col-span-2 sm:col-span-1">
@@ -114,7 +114,7 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
           <Field label="Status"><Select value={f.status} onChange={set('status')} options={['open', 'closed']} /></Field>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div data-tour="trade-form-levels" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <Field label="Entry" hint={live?.price != null && (
             <button type="button" onClick={fillLivePrice} className="num hover:text-emerald-300" title="Fill in the current price">
               Live {fmtNum(live.price, GLOBAL_MAP[f.symbol]?.dp ?? 2)} · use
@@ -148,11 +148,11 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Entry time"><Input type="datetime-local" value={f.entry_date} onChange={set('entry_date')} /></Field>
           <Field label="Emotion at entry">
-            <Select value={f.emotions} onChange={set('emotions')} options={['calm', 'confident', 'focused', 'anxious', 'fomo', 'revenge', 'bored', 'tired']} />
+            <Select data-tour="trade-form-emotion" value={f.emotions} onChange={set('emotions')} options={['calm', 'confident', 'focused', 'anxious', 'fomo', 'revenge', 'bored', 'tired']} />
           </Field>
         </div>
 
-        <Field label="Reason for entry" hint="What did you see? Why here, why now?"><Textarea value={f.reason_for_entry} onChange={set('reason_for_entry')} placeholder="HTF demand on H4, LTF break of structure, entry on retest…" /></Field>
+        <Field label="Reason for entry" hint="What did you see? Why here, why now?"><Textarea data-tour="trade-form-reason" value={f.reason_for_entry} onChange={set('reason_for_entry')} placeholder="HTF demand on H4, LTF break of structure, entry on retest…" /></Field>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Mistakes"><Input value={f.mistakes} onChange={set('mistakes')} placeholder="Moved stop, early entry…" /></Field>

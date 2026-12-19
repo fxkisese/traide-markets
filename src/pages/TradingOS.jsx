@@ -48,12 +48,12 @@ export default function TradingOS() {
     <div className="space-y-4">
       <PageHeader icon={Boxes} eyebrow="Intelligence" title="Trading OS" subtitle="Compose your own command surface from modular panels" tone="blue"
         actions={<>
-          <Select className="w-44" value={active?.id ?? ''} onChange={(e) => setActiveId(e.target.value)} options={layouts.map((l) => ({ value: l.id, label: l.name }))} />
-          <Button icon={Plus} onClick={() => setDrawer(true)}>Add panel</Button>
-          <Button variant={dirty ? 'primary' : 'secondary'} icon={Save} disabled={!dirty} onClick={save}>Save</Button>
+          <Select data-tour="os-layout" aria-label="Layout" className="w-44" value={active?.id ?? ''} onChange={(e) => setActiveId(e.target.value)} options={layouts.map((l) => ({ value: l.id, label: l.name }))} />
+          <Button data-tour="os-add" icon={Plus} onClick={() => setDrawer(true)}>Add panel</Button>
+          <Button data-tour="os-save" variant={dirty ? 'primary' : 'secondary'} icon={Save} disabled={!dirty} onClick={save}>Save</Button>
         </>} />
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div data-tour="os-grid" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {panels.map((id, i) => (
           <PanelWrapper key={id} id={id} wide={wide[id]} first={i === 0} last={i === panels.length - 1}
             onRemove={() => change(panels.filter((p) => p !== id))} onMove={(d) => move(i, d)} onToggleWide={() => { setWide((w) => ({ ...w, [id]: !w[id] })); setDirty(true); }} />
@@ -64,7 +64,7 @@ export default function TradingOS() {
       </div>
 
       <Dialog open={drawer} onClose={() => setDrawer(false)} size="lg" icon={LayoutTemplate} title="Panel library" subtitle="Click to add. Hover a panel to reorder, resize or remove it.">
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div data-tour="os-library" className="grid gap-2 sm:grid-cols-2">
           {Object.entries(PANELS).map(([id, P]) => {
             const on = panels.includes(id);
             return (
@@ -78,7 +78,7 @@ export default function TradingOS() {
         </div>
         <div className="mt-5 border-t border-slate-800 pt-4">
           <p className="label mb-2">New layout</p>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!newName.trim()) return; create.mutate({ user_email: user.email, name: newName.trim(), panels: ['session', 'pnl', 'watchlist'], is_default: false }, { onSuccess: (l) => { setActiveId(l.id); setDrawer(false); } }); setNewName(''); }}>
+          <form data-tour="os-new-layout" className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!newName.trim()) return; create.mutate({ user_email: user.email, name: newName.trim(), panels: ['session', 'pnl', 'watchlist'], is_default: false }, { onSuccess: (l) => { setActiveId(l.id); setDrawer(false); } }); setNewName(''); }}>
             <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Morning prep" />
             <Button type="submit" variant="primary">Create</Button>
           </form>

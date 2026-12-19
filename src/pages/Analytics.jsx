@@ -63,16 +63,16 @@ export default function Analytics() {
   return (
     <div className="space-y-4">
       <PageHeader icon={BarChart3} eyebrow="Execution" title="Analytics" subtitle="Performance attribution: what's working, what's leaking, what's next." tone="blue"
-        actions={<Select className="h-9 w-48" value={acct} onChange={(e) => setAcct(e.target.value)} options={[{ value: 'all', label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} />} />
+        actions={<Select data-tour="analytics-account" aria-label="Account" className="h-9 w-48" value={acct} onChange={(e) => setAcct(e.target.value)} options={[{ value: 'all', label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]} />} />
 
-      <Tabs value={tab} onChange={setTab} tabs={[
+      <Tabs data-tour="analytics-tabs" value={tab} onChange={setTab} tabs={[
         { value: 'overview', label: 'Overview', icon: Activity }, { value: 'calendar', label: 'P&L Calendar', icon: CalendarDays },
         { value: 'strategy', label: 'Strategy', icon: Layers }, { value: 'ai', label: 'AI Insights', icon: Sparkles }, { value: 'accounts', label: 'Accounts', icon: Wallet },
       ]} />
 
       {tab === 'overview' && (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div data-tour="analytics-kpis" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {isLoading ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[104px]" />) : <>
               <Stat label="Net P&L" value={money(st.net)} valueClass={st.net >= 0 ? 'text-emerald-400' : 'text-rose-400'} icon={Wallet} tone="emerald" />
               <Stat label="Win rate" value={`${st.winRate.toFixed(1)}%`} sub={`${st.wins}/${st.closed}`} icon={Target} />
@@ -83,7 +83,7 @@ export default function Analytics() {
             </>}
           </div>
           <div className="grid gap-4 xl:grid-cols-3">
-            <Card className="xl:col-span-2">
+            <Card data-tour="analytics-equity" className="xl:col-span-2">
               <CardHeader label="Cumulative" title="Equity & drawdown" icon={Activity} iconTone="text-emerald-400" />
               <div className="h-[230px] px-2 pt-3">
                 <ResponsiveContainer>

@@ -41,7 +41,7 @@ function ThemePreview({ p }) {
 function AppearanceSettings() {
   const [theme, setTheme] = useTheme();
   return (
-    <Card>
+    <Card data-tour="settings-appearance">
       <CardHeader title="Appearance" label="Theme for this browser" icon={Palette} />
       <div className="p-4">
         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2">
@@ -162,7 +162,7 @@ function ExportMyData() {
     downloadFile('traide-nse-trades.csv', [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n'), 'text/csv');
   };
   return (
-    <Card>
+    <Card data-tour="settings-export">
       <CardHeader label="Your data" title="Export" icon={Download} />
       <div className="space-y-2 p-4">
         <Button className="w-full justify-start" icon={FileJson} onClick={json}>Full account export (JSON)</Button>
@@ -230,7 +230,7 @@ export default function Profile() {
   return (
     <div className="space-y-4">
       {/* Identity header */}
-      <Card className="overflow-hidden">
+      <Card data-tour="profile-header" className="overflow-hidden">
         <div className="relative h-32 bg-slate-900 border-b border-slate-800">
           <div className="grid-bg absolute inset-0 opacity-50" />
         </div>
@@ -253,11 +253,11 @@ export default function Profile() {
         </div>
       </Card>
 
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'dossier', label: 'Dossier', icon: UserCircle2 }, { value: 'settings', label: 'Settings', icon: Settings }]} />
+      <Tabs data-tour="profile-tabs" value={tab} onChange={setTab} tabs={[{ value: 'dossier', label: 'Dossier', icon: UserCircle2 }, { value: 'settings', label: 'Settings', icon: Settings }]} />
 
       {tab === 'dossier' && (
         <div className="grid gap-4 xl:grid-cols-3">
-          <Card className="xl:col-span-2">
+          <Card data-tour="profile-insight" className="xl:col-span-2">
             <CardHeader label="AI personal insight" title="Who you are as a trader" icon={Sparkles} iconTone="text-purple-400" />
             <div className="p-4">
               {!insight ? <div className="space-y-2"><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /></div> : (
@@ -271,7 +271,7 @@ export default function Profile() {
               )}
             </div>
           </Card>
-          <Card>
+          <Card data-tour="profile-dna">
             <CardHeader label="Behavioural fingerprint" title="Trading DNA" icon={Dna} iconTone="text-cyan-400" />
             <div className="h-[260px]">
               <ResponsiveContainer>
@@ -284,7 +284,7 @@ export default function Profile() {
               </ResponsiveContainer>
             </div>
           </Card>
-          <Card className="xl:col-span-2">
+          <Card data-tour="profile-badges" className="xl:col-span-2">
             <CardHeader label="Achievements" title={`${unlocked} of ${achievements.length} unlocked`} icon={Award} iconTone="text-amber-400" />
             <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-5">
               {achievements.map(([t, d, ok, e]) => (
@@ -313,8 +313,8 @@ export default function Profile() {
 
       {tab === 'settings' && (
         <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-          <Card>
-            <CardHeader label="Profile" title="Trader settings" icon={Settings} actions={<Button size="sm" variant="primary" icon={Save} loading={save.isPending} onClick={() => save.mutate(form)}>Save</Button>} />
+          <Card data-tour="settings-profile">
+            <CardHeader label="Profile" title="Trader settings" icon={Settings} actions={<Button data-tour="settings-save" size="sm" variant="primary" icon={Save} loading={save.isPending} onClick={() => save.mutate(form)}>Save</Button>} />
             <div className="grid gap-4 p-4 sm:grid-cols-2">
               <Field label="Full name"><Input value={form.full_name ?? ''} onChange={set('full_name')} /></Field>
               <Field label="Username"><Input value={form.username ?? ''} onChange={set('username')} /></Field>
@@ -325,7 +325,7 @@ export default function Profile() {
               <Field label="Preferred holding period"><Input value={form.preferred_duration ?? ''} onChange={set('preferred_duration')} /></Field>
               <Field label="NSE capital (KES)" hint="Used for position sizing and concentration checks"><Input type="number" value={form.account_balance_kes ?? ''} onChange={set('account_balance_kes', true)} /></Field>
               <Field label="NSE fee rate per side" hint={`Default ${(DEFAULT_FEE_RATE * 100).toFixed(2)}%. Check your broker's schedule.`}><Input type="number" step="0.0005" value={form.fee_rate ?? DEFAULT_FEE_RATE} onChange={set('fee_rate', true)} /></Field>
-              <Field label="Max risk per trade (%)"><Input type="number" step="0.25" value={form.max_risk_per_trade ?? ''} onChange={set('max_risk_per_trade', true)} /></Field>
+              <Field label="Max risk per trade (%)"><Input data-tour="settings-risk" type="number" step="0.25" value={form.max_risk_per_trade ?? ''} onChange={set('max_risk_per_trade', true)} /></Field>
               <Field label="Target R:R"><Input type="number" step="0.1" value={form.target_rr ?? ''} onChange={set('target_rr', true)} /></Field>
               <Field label="Max daily loss"><Input type="number" value={form.max_daily_loss ?? ''} onChange={set('max_daily_loss', true)} /></Field>
               <Field label="Max weekly loss"><Input type="number" value={form.max_weekly_loss ?? ''} onChange={set('max_weekly_loss', true)} /></Field>
@@ -335,7 +335,7 @@ export default function Profile() {
             <AppearanceSettings />
             <ExportMyData />
             {IS_LOCAL ? (
-              <Card>
+              <Card data-tour="settings-account">
                 <CardHeader label="Local mode" title="Workspace" icon={Lock} />
                 <div className="space-y-3 p-4">
                   <Field label="Role (local testing)" hint="Admins see Moderation and Strategy Engine.">
@@ -345,7 +345,7 @@ export default function Profile() {
                 </div>
               </Card>
             ) : (
-              <Card>
+              <Card data-tour="settings-account">
                 <CardHeader label="Account" title={user?.email} icon={Lock} />
                 <div className="space-y-3 p-4">
                   <Button className="w-full" icon={LogOut} onClick={() => base44.auth.logout()}>Sign out</Button>

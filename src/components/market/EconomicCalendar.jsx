@@ -160,7 +160,7 @@ export default function EconomicCalendar({ className, enabled = true }) {
 
   let lastDay = null;
   return (
-    <Card className={cn('flex flex-col overflow-hidden', className)}>
+    <Card data-tour="econ-calendar" className={cn('flex flex-col overflow-hidden', className)}>
       <CardHeader label="Economic calendar" title="Market events" icon={CalendarDays} iconTone="text-blue-400"
         actions={nextHigh && (
           <span className="hidden items-center gap-1.5 text-2xs text-slate-400 sm:flex" title={`${nextHigh.title} at ${timeOf(nextHigh.time)}`}>

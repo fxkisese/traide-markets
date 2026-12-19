@@ -89,7 +89,7 @@ export default function SocialPostCard({ post }) {
             </div>
           )}
 
-          <div className="mt-3 flex items-center gap-1 text-slate-500">
+          <div data-tour="post-actions" className="mt-3 flex items-center gap-1 text-slate-500">
             <button onClick={toggleLike} className={cn('flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition hover:bg-rose-500/10 hover:text-rose-400', myLike && 'text-rose-400')}>
               <Heart className={cn('h-3.5 w-3.5', myLike && 'fill-current')} /><span className="num">{post.likes_count}</span>
             </button>

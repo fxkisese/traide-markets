@@ -425,7 +425,8 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
   async function resetOwnData(user) {
     const deleted = {};
     for (const [name, def] of Object.entries(TABLES)) {
-      if (def.access !== 'owner') continue;
+      // Guide progress is not trading data: a reset keeps the tours the user already finished.
+      if (def.access !== 'owner' || name === 'UserOnboarding') continue;
       const rows = await db(`delete from ${ident(def.table)} where created_by = $1 returning id`, [user.email]);
       if (rows.length) deleted[name] = rows.length;
     }

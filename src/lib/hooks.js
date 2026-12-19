@@ -14,7 +14,9 @@ export function useEntityList(name, { sort = '-created_date', filter, limit, ena
 
 export function useEntityMutations(name, { successMsg } = {}) {
   const toast = useToast();
-  const onError = (e) => toast({ title: 'Something went wrong', description: e.message, tone: 'rose' });
+  const onError = (e) => (e?.sandbox
+    ? toast({ title: 'Practice only', description: e.message, tone: 'blue' }) // a guided tour is running (src/guide/sandbox.js)
+    : toast({ title: 'Something went wrong', description: e.message, tone: 'rose' }));
   const create = useMutation({
     mutationFn: (data) => base44.entities[name].create(data),
     onSuccess: () => successMsg?.create && toast({ title: successMsg.create, tone: 'emerald' }),

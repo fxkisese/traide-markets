@@ -107,7 +107,7 @@ export default function Home() {
   return (
     <div className="space-y-5">
       {/* Hero */}
-      <Card className="overflow-hidden">
+      <Card data-tour="home-hero" className="overflow-hidden">
         <div className="relative flex flex-col gap-5 p-4 sm:gap-6 sm:p-6 xl:flex-row xl:items-start">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-slate-500">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
@@ -130,11 +130,11 @@ export default function Home() {
               {streak.n >= 2 && <> You're on a <span className={streak.win ? 'text-emerald-400' : 'text-rose-400'}>{streak.n}-trade {streak.win ? 'winning' : 'losing'} streak</span>{streak.win ? '. Stay humble.' : '. Consider sizing down.'}</>}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <Link to="/Journal?new=1" className="col-span-2 sm:col-span-1"><Button variant="primary" icon={Plus} className="h-11 w-full sm:h-9 sm:w-auto">Log trade</Button></Link>
-              <Link to="/Checklist"><Button icon={ShieldCheck} className="h-10 w-full sm:h-9 sm:w-auto">Pre-trade check</Button></Link>
-              <Link to="/Coach"><Button icon={Bot} className="h-10 w-full sm:h-9 sm:w-auto sm:border-transparent sm:bg-transparent">Ask coach</Button></Link>
+              <Link data-tour="home-log-trade" to="/Journal?new=1" className="col-span-2 sm:col-span-1"><Button variant="primary" icon={Plus} className="h-11 w-full sm:h-9 sm:w-auto">Log trade</Button></Link>
+              <Link data-tour="home-precheck" to="/Checklist"><Button icon={ShieldCheck} className="h-10 w-full sm:h-9 sm:w-auto">Pre-trade check</Button></Link>
+              <Link data-tour="home-ask-coach" to="/Coach"><Button icon={Bot} className="h-10 w-full sm:h-9 sm:w-auto sm:border-transparent sm:bg-transparent">Ask coach</Button></Link>
             </div>
-            <div className="mt-5 flex items-center gap-4 sm:gap-6">
+            <div data-tour="home-discipline" className="mt-5 flex items-center gap-4 sm:gap-6">
               <ScoreRing value={comp.score} size={96} label="Discipline" sublabel={comp.status} />
               <div className="min-w-0 flex-1 space-y-2.5 sm:flex-none">
               {comp.rules.slice(0, 4).map((r) => (
@@ -152,7 +152,7 @@ export default function Home() {
       </Card>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="home-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {isLoading ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[108px]" />) : <>
           <Stat label="Net P&L" value={usd(st.net, { dp: 0, sign: true })} valueClass={st.net > 0 ? 'text-emerald-400' : st.net < 0 ? 'text-rose-400' : undefined}
             sub={st.closed ? `${st.closed} closed · net of fees${st.excluded ? ` · ${st.excluded} in KES not counted` : ''}` : hasTrades ? 'No closed trades yet' : 'Log your first trade'}
@@ -180,7 +180,7 @@ export default function Home() {
         <MoversCard quotes={quotes} simulated={simulated} />
 
         {/* Signals */}
-        <Card className="lg:col-span-2 xl:col-span-1">
+        <Card data-tour="home-signals" className="lg:col-span-2 xl:col-span-1">
           <CardHeader label="AI signals" title="Highest conviction setups" icon={Zap} iconTone="text-blue-400" actions={<Link to="/Coach"><Button size="xs" variant="ghost">Ask coach</Button></Link>} />
           <div className="space-y-2 p-3">
             {!sig && market.mode !== 'error' && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16" />)}
@@ -213,7 +213,7 @@ function EquityCard({ series, hasTrades }) {
   const { points, change, trades } = useMemo(() => equityInRange(series, range), [series, range]);
   const up = change >= 0;
   return (
-    <Card className="xl:col-span-2">
+    <Card data-tour="home-equity" className="xl:col-span-2">
       <CardHeader label="Performance" title="Equity curve" icon={TrendingUp} iconTone="text-emerald-400"
         actions={<div className="flex items-center gap-1">
           <Tabs size="sm" tabs={RANGES.map((r) => ({ value: r.id, label: r.label }))} value={range} onChange={setRange} />
@@ -272,7 +272,7 @@ function BriefingCard({ rows, quotes, watched, simulated, journalKey, enabled })
   );
   const b = remote.data || fallback;
   return (
-    <Card className="flex flex-col overflow-hidden">
+    <Card data-tour="home-briefing" className="flex flex-col overflow-hidden">
       <CardHeader label="Coach AI" title="Today's briefing" icon={Sparkles} iconTone="text-purple-400"
         actions={b && <Badge tone={b.generatedBy === 'claude' ? 'purple' : 'slate'}>{b.generatedBy === 'claude' ? 'AI' : 'Auto'}</Badge>} />
       <div className="relative flex-1 overflow-y-auto px-4 py-3" style={{ maxHeight: 300 }}>
@@ -306,17 +306,17 @@ function WatchlistCard({ watchlist, quotes, simulated }) {
   const remove = (w) => (w.entity === 'NSEWatchlist' ? legacy : items).remove.mutate(w.id);
 
   return (
-    <Card>
+    <Card data-tour="home-watchlist">
       <CardHeader label="Markets" title="Watchlist" icon={Eye}
-        actions={<Button size="xs" variant="ghost" icon={adding ? X : Plus} onClick={() => { setAdding((a) => !a); setQ(''); }}>{adding ? 'Close' : 'Add'}</Button>} />
+        actions={<Button data-tour="home-watchlist-add" size="xs" variant="ghost" icon={adding ? X : Plus} onClick={() => { setAdding((a) => !a); setQ(''); }}>{adding ? 'Close' : 'Add'}</Button>} />
       {adding && (
         <div className="border-b border-slate-800/70 p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-            <Input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: AAPL, EUR/USD, gold, BTC, Safaricom…" className="h-9 pl-8 text-xs" />
+            <Input data-tour="home-watchlist-search" ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: AAPL, EUR/USD, gold, BTC, Safaricom…" className="h-9 pl-8 text-xs" />
           </div>
           {debounced && (
-            <div className="mt-2 max-h-60 overflow-y-auto">
+            <div data-tour="home-watchlist-results" className="mt-2 max-h-60 overflow-y-auto">
               {results.isLoading && <Skeleton className="h-8" />}
               {results.isError && <p className="px-1 py-2 text-xs text-rose-400">{results.error.message}</p>}
               {results.data?.length === 0 && <p className="px-1 py-2 text-xs text-slate-500">No instruments match “{debounced}”.</p>}
@@ -390,7 +390,7 @@ function MoversCard({ quotes, simulated }) {
   const gainers = list.slice(0, half);
   const losers = list.slice(half).slice(-5).reverse();
   return (
-    <Card>
+    <Card data-tour="home-movers">
       <CardHeader label="Global markets" title="Top movers" icon={Flame} iconTone="text-amber-400" actions={<Link to="/Terminal"><Button size="xs" variant="ghost">Terminal</Button></Link>} />
       <div className="border-b border-slate-800/60 px-3 py-2">
         <Tabs size="sm" tabs={[{ value: 'all', label: 'All' }, ...ASSET_CLASSES.map((c) => ({ value: c.id, label: c.label }))]} value={cls} onChange={setCls} />
@@ -428,7 +428,7 @@ const market = (simulated) => (simulated ? 'No movers yet.' : 'No prices for thi
 function RecentTrades({ rows, quotes, simulated, usdKes }) {
   const recent = [...rows].sort((a, b) => (b.closedAt || b.openedAt || '').localeCompare(a.closedAt || a.openedAt || '')).slice(0, 6);
   return (
-    <Card>
+    <Card data-tour="home-recent">
       <CardHeader label="Journal" title="Recent trades" icon={Activity} actions={<Link to="/Journal"><Button size="xs" variant="ghost">Open journal <ArrowRight className="h-3 w-3" /></Button></Link>} />
       {recent.length === 0 ? (
         <div className="px-4 py-8 text-center">
