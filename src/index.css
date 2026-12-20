@@ -87,6 +87,11 @@ body { -webkit-tap-highlight-color: transparent; }
 .tab-item .tab-icon { display: grid; place-items: center; height: 28px; width: 52px; border-radius: 999px; transition: background-color .2s ease; }
 .tab-item[aria-current='page'], .tab-item.is-active { color: rgb(var(--c-slate-100)); }
 .tab-item:active { transform: scale(.94); }
+/* Floating widgets (market sessions, Log trade): bottom-right, above the tab bar on phones. */
+.fab-stack { right: calc(1rem + var(--safe-right)); bottom: calc(1rem + var(--safe-bottom)); }
+@media (max-width: 1023px) {
+  .fab-stack { right: calc(.75rem + var(--safe-right)); bottom: calc(var(--tabbar-h) + var(--safe-bottom) + .75rem); }
+}
 /* Room for the tab bar under the content on phones. */
 @media (max-width: 1023px) {
   .with-tabbar { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom)); }

@@ -1,23 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { TrendingUp, Target, Wallet, Activity, Sparkles, ArrowRight, Eye, Zap, ShieldCheck, Bot, Flame, Plus, Search, X, Clock } from 'lucide-react';
-import { Card, CardHeader, Stat, Sparkline, Badge, Button, ScoreRing, ChartTooltip, Delta, Markdown, Skeleton, Tabs, Input } from '../components/ui';
+import { Sparkles, ArrowRight, Eye, Zap, Flame, Plus, Search, X, Clock } from 'lucide-react';
+import { Card, CardHeader, Sparkline, Badge, Button, Delta, Markdown, Skeleton, Tabs, Input } from '../components/ui';
 import { useEntityList, useEntityMutations, useAI } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
 import { useLivePrices, useMarketStatus } from '../components/market/useLivePrice';
 import { priceStore } from '../components/market/priceEngine';
-import { computeCompliance } from '../components/compliance/complianceEngine';
 import { ASSET_CLASSES } from '../lib/instruments';
-import { normalizeTrades, summarize, equitySeries, equityInRange, portfolio, mostTraded, RANGES } from '../lib/journalStats';
+import { normalizeTrades, summarize, mostTraded } from '../lib/journalStats';
 import EconomicCalendar from '../components/market/EconomicCalendar';
 import NewsFeed from '../components/market/NewsFeed';
 import { searchInstruments, fetchBriefing, localBriefing } from '../api/market';
-import MarketSessionsClock from '../components/market/MarketSessionsClock';
-import { cn, fmtKES, fmtNum, fmtPct, fmtDate, usd } from '../lib/utils';
+import { cn, fmtNum, fmtPct } from '../lib/utils';
 
-// Journal re-read, so trades added, edited or deleted on another device show up without a reload.
+// Journal re-read (for the briefing and news ranking), so trades added, edited or deleted on another device show up without a reload.
 // (Writes in this browser, in any tab, refresh the stats at once: see onDataChange.)
 const REFRESH_MS = 30_000;
 const LIVE = { refetchInterval: REFRESH_MS, refetchOnWindowFocus: true };
@@ -54,11 +51,10 @@ function Freshness({ q, simulated }) {
 
 export default function Home() {
   const { user } = useAuth();
-  const { data: trades = [], isLoading } = useEntityList('Trade', { sort: 'entry_date', ...LIVE });
+  const { data: trades = [] } = useEntityList('Trade', { sort: 'entry_date', ...LIVE });
   const { data: nse = [] } = useEntityList('NSETrade', LIVE);
   const { data: watchItems = [] } = useEntityList('WatchlistItem', { sort: 'created_date', refetchOnWindowFocus: true });
   const { data: nseWatch = [] } = useEntityList('NSEWatchlist', { refetchOnWindowFocus: true });
-  const { data: accounts = [] } = useEntityList('Account');
   const quotes = useLivePrices();
   const market = useMarketStatus();
   const simulated = market.mode === 'simulated';
@@ -69,10 +65,6 @@ export default function Home() {
   const usdKes = shown(quotes.USDKES, simulated) ? quotes.USDKES.price : null;
   const rows = useMemo(() => normalizeTrades(trades, nse, { usdKes }), [trades, nse, usdKes]);
   const st = useMemo(() => summarize(rows), [rows]);
-  const series = useMemo(() => equitySeries(rows), [rows]);
-  const book = useMemo(() => portfolio(rows, quotes, { usdKes }), [rows, quotes, usdKes]);
-  const comp = useMemo(() => computeCompliance({ trades, nseTrades: nse, user, accounts }), [trades, nse, user, accounts]);
-  const hasTrades = rows.length > 0;
 
   // Watchlist: the new any-instrument list, plus the older Nairobi list.
   const watchlist = useMemo(() => {
@@ -87,13 +79,6 @@ export default function Home() {
   const newsSymbols = useMemo(() => [...watchlist.map((w) => w.symbol), ...mostTraded(rows, 5).map((t) => t.symbol)], [watchKey, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { priceStore.setWatchSymbols(watchlist.map((w) => w.symbol)); }, [watchKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const streak = (() => {
-    const closed = rows.filter((r) => r.status === 'closed' && r.pnl != null && r.closedAt).sort((a, b) => b.closedAt.localeCompare(a.closedAt));
-    let n = 0; const first = closed[0]?.pnl > 0;
-    for (const t of closed) { if ((t.pnl > 0) === first) n++; else break; }
-    return { n, win: first };
-  })();
-
   const heroQuotes = ['US500', 'XAUUSD', 'BTCUSD'].map((t) => quotes[t]).filter((q) => shown(q, simulated));
   // Setups across global instruments, re-scored as prices update.
   const priceVersion = `${market.updatedAt || ''}:${market.historyAt || ''}`;
@@ -106,68 +91,30 @@ export default function Home() {
 
   return (
     <div className="space-y-5">
-      {/* Hero */}
+      {/* Greeting. Journal numbers (P&L, discipline, equity, recent trades) live on the Journal page. */}
       <Card data-tour="home-hero" className="overflow-hidden">
-        <div className="relative flex flex-col gap-5 p-4 sm:gap-6 sm:p-6 xl:flex-row xl:items-start">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-slate-500">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-100 sm:text-[28px]">
-              {greeting}, {firstName}
-            </h1>
+        <div className="p-4 sm:p-6">
+          <p className="text-xs text-slate-500">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-100 sm:text-[28px]">
+            {greeting}, {firstName}
+          </h1>
+          {heroQuotes.length > 0 && (
             <p className="mt-1.5 max-w-xl text-[13px] text-slate-400">
-              {heroQuotes.length > 0 && (
-                <>
-                  {heroQuotes.map((q, i) => (
-                    <span key={q.ticker}>
-                      {i > 0 && (i === heroQuotes.length - 1 ? ' and ' : ', ')}
-                      {q.label} <span className={cn('num', q.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{fmtPct(q.changePct)}</span>
-                    </span>
-                  ))}
-                  .{' '}
-                </>
-              )}
-              You have <span className="text-slate-200">{book.count} open position{book.count === 1 ? '' : 's'}</span> and your discipline score is <span className={cn(comp.score >= 75 ? 'text-emerald-400' : 'text-amber-400')}>{comp.score}</span>.
-              {streak.n >= 2 && <> You're on a <span className={streak.win ? 'text-emerald-400' : 'text-rose-400'}>{streak.n}-trade {streak.win ? 'winning' : 'losing'} streak</span>{streak.win ? '. Stay humble.' : '. Consider sizing down.'}</>}
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <Link data-tour="home-log-trade" to="/Journal?new=1" className="col-span-2 sm:col-span-1"><Button variant="primary" icon={Plus} className="h-11 w-full sm:h-9 sm:w-auto">Log trade</Button></Link>
-              <Link data-tour="home-precheck" to="/Checklist"><Button icon={ShieldCheck} className="h-10 w-full sm:h-9 sm:w-auto">Pre-trade check</Button></Link>
-              <Link data-tour="home-ask-coach" to="/Coach"><Button icon={Bot} className="h-10 w-full sm:h-9 sm:w-auto sm:border-transparent sm:bg-transparent">Ask coach</Button></Link>
-            </div>
-            <div data-tour="home-discipline" className="mt-5 flex items-center gap-4 sm:gap-6">
-              <ScoreRing value={comp.score} size={96} label="Discipline" sublabel={comp.status} />
-              <div className="min-w-0 flex-1 space-y-2.5 sm:flex-none">
-              {comp.rules.slice(0, 4).map((r) => (
-                <div key={r.id} className="flex items-center gap-2 text-xs">
-                  <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', r.status === 'pass' ? 'bg-emerald-400' : r.status === 'warn' ? 'bg-amber-400' : 'bg-rose-400')} />
-                  <span className="min-w-0 flex-1 truncate text-slate-400 sm:w-44 sm:flex-none">{r.label}</span>
-                  <span className="num text-slate-300">{Math.round(r.adherence * 100)}%</span>
-                </div>
+              {heroQuotes.map((q, i) => (
+                <span key={q.ticker}>
+                  {i > 0 && (i === heroQuotes.length - 1 ? ' and ' : ', ')}
+                  {q.label} <span className={cn('num', q.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>{fmtPct(q.changePct)}</span>
+                </span>
               ))}
-              </div>
-            </div>
-          </div>
-          <MarketSessionsClock className="xl:shrink-0" />
+              .
+            </p>
+          )}
         </div>
       </Card>
 
-      {/* KPIs */}
-      <div data-tour="home-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {isLoading ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[108px]" />) : <>
-          <Stat label="Net P&L" value={usd(st.net, { dp: 0, sign: true })} valueClass={st.net > 0 ? 'text-emerald-400' : st.net < 0 ? 'text-rose-400' : undefined}
-            sub={st.closed ? `${st.closed} closed · net of fees${st.excluded ? ` · ${st.excluded} in KES not counted` : ''}` : hasTrades ? 'No closed trades yet' : 'Log your first trade'}
-            icon={TrendingUp} tone="emerald" spark={series.map((e) => e.equity).slice(-30)} />
-          <Stat label="Win rate" value={st.winRate == null ? '—' : `${st.winRate.toFixed(1)}%`} sub={st.closed ? `${st.wins}W · ${st.losses}L${st.breakeven ? ` · ${st.breakeven}BE` : ''}` : 'Wins ÷ closed trades'} icon={Target} tone="blue" />
-          <Stat label="Profit factor" value={st.profitFactor == null ? '—' : Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '∞'}
-            sub={st.expectancy == null ? 'Gross profit ÷ gross loss' : st.profitFactor === Infinity ? `No losing trades · ${usd(st.expectancy, { dp: 0 })}/trade` : `Exp. ${usd(st.expectancy, { dp: 0 })}/trade`} icon={Activity} tone="purple" />
-          <Stat label="Portfolio" value={usd(book.exposure, { dp: 0, compact: book.exposure >= 1e5 })} delta={book.count && book.unrealizedPct != null ? book.unrealizedPct : null}
-            sub={book.count ? `${book.count} open · ${usd(book.unrealized, { sign: true, dp: 0 })} unrl.${book.unconverted ? ` · ${book.unconverted} in KES` : ''}` : 'No open positions'} icon={Wallet} tone="amber" />
-        </>}
-      </div>
-
       <div className="grid gap-5 xl:grid-cols-3">
-        <EquityCard series={series} hasTrades={hasTrades} />
-        <BriefingCard rows={rows} quotes={quotes} watched={watchlist.map((w) => w.symbol)} simulated={simulated} journalKey={journalKey} enabled={!!user} />
+        <BriefingCard className="xl:col-span-2" rows={rows} quotes={quotes} watched={watchlist.map((w) => w.symbol)} simulated={simulated} journalKey={journalKey} enabled={!!user} />
+        <WatchlistCard watchlist={watchlist} quotes={quotes} simulated={simulated} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-3">
@@ -175,12 +122,11 @@ export default function Home() {
         <NewsFeed symbols={newsSymbols} enabled={!!user && !simulated} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <WatchlistCard watchlist={watchlist} quotes={quotes} simulated={simulated} />
+      <div className="grid gap-5 lg:grid-cols-2">
         <MoversCard quotes={quotes} simulated={simulated} />
 
         {/* Signals */}
-        <Card data-tour="home-signals" className="lg:col-span-2 xl:col-span-1">
+        <Card data-tour="home-signals">
           <CardHeader label="AI signals" title="Highest conviction setups" icon={Zap} iconTone="text-blue-400" actions={<Link to="/Coach"><Button size="xs" variant="ghost">Ask coach</Button></Link>} />
           <div className="space-y-2 p-3">
             {!sig && market.mode !== 'error' && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16" />)}
@@ -201,61 +147,12 @@ export default function Home() {
           </div>
         </Card>
       </div>
-
-      <RecentTrades rows={rows} quotes={quotes} simulated={simulated} usdKes={usdKes} />
     </div>
   );
 }
 
-/* ------------------------------ Equity curve ------------------------------ */
-function EquityCard({ series, hasTrades }) {
-  const [range, setRange] = useState('ALL');
-  const { points, change, trades } = useMemo(() => equityInRange(series, range), [series, range]);
-  const up = change >= 0;
-  return (
-    <Card data-tour="home-equity" className="xl:col-span-2">
-      <CardHeader label="Performance" title="Equity curve" icon={TrendingUp} iconTone="text-emerald-400"
-        actions={<div className="flex items-center gap-1">
-          <Tabs size="sm" tabs={RANGES.map((r) => ({ value: r.id, label: r.label }))} value={range} onChange={setRange} />
-          <Link to="/Analytics" className="hidden sm:block"><Button size="xs" variant="ghost">Analytics <ArrowRight className="h-3 w-3" /></Button></Link>
-        </div>} />
-      {series.length === 0 ? (
-        <div className="flex h-[280px] flex-col items-center justify-center gap-3 px-6 text-center">
-          <p className="text-sm text-slate-300">{hasTrades ? 'Close a trade to start your equity curve.' : 'Log your first trade to start your equity curve.'}</p>
-          <p className="max-w-sm text-xs text-slate-500">Cumulative realised P&L, net of fees, plotted by close date across all your instruments.</p>
-          <Link to="/Journal?new=1"><Button variant="primary" size="sm" icon={Plus}>Log trade</Button></Link>
-        </div>
-      ) : (
-        <>
-          <div className="flex items-baseline gap-2 px-4 pt-3 text-xs text-slate-500">
-            <span className={cn('num text-sm font-semibold', change > 0 ? 'text-emerald-400' : change < 0 ? 'text-rose-400' : 'text-slate-300')}>{usd(change, { dp: 0, sign: true })}</span>
-            <span>{range === 'ALL' ? 'all time' : `in ${RANGES.find((r) => r.id === range)?.label}`} · {trades} closed trade{trades === 1 ? '' : 's'}</span>
-          </div>
-          <div className="h-[250px] px-2 pb-3 pt-2">
-            <ResponsiveContainer>
-              <AreaChart data={points} margin={{ left: 0, right: 8, top: 4, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="eq" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={up ? '#10b981' : '#f43f5e'} stopOpacity={0.35} />
-                    <stop offset="100%" stopColor={up ? '#10b981' : '#f43f5e'} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid vertical={false} />
-                <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} minTickGap={50} tickFormatter={(t) => fmtDate(new Date(t))} />
-                <YAxis tickLine={false} axisLine={false} width={54} tickFormatter={compactUsd} domain={['auto', 'auto']} />
-                <Tooltip content={<ChartTooltip formatter={(v) => `${usd(v, { dp: 0 })}`} labelFormatter={(t) => fmtDate(new Date(t), { day: 'numeric', month: 'short', year: 'numeric' })} />} />
-                <Area type="monotone" dataKey="equity" name="Equity" stroke={up ? '#10b981' : '#f43f5e'} strokeWidth={2} fill="url(#eq)" isAnimationActive={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </>
-      )}
-    </Card>
-  );
-}
-
 /* -------------------------------- Briefing -------------------------------- */
-function BriefingCard({ rows, quotes, watched, simulated, journalKey, enabled }) {
+function BriefingCard({ className, rows, quotes, watched, simulated, journalKey, enabled }) {
   const remote = useQuery({
     queryKey: ['briefing', watched.join(','), journalKey],
     queryFn: fetchBriefing,
@@ -272,7 +169,7 @@ function BriefingCard({ rows, quotes, watched, simulated, journalKey, enabled })
   );
   const b = remote.data || fallback;
   return (
-    <Card data-tour="home-briefing" className="flex flex-col overflow-hidden">
+    <Card data-tour="home-briefing" className={cn('flex flex-col overflow-hidden', className)}>
       <CardHeader label="Coach AI" title="Today's briefing" icon={Sparkles} iconTone="text-purple-400"
         actions={b && <Badge tone={b.generatedBy === 'claude' ? 'purple' : 'slate'}>{b.generatedBy === 'claude' ? 'AI' : 'Auto'}</Badge>} />
       <div className="relative flex-1 overflow-y-auto px-4 py-3" style={{ maxHeight: 300 }}>
@@ -423,52 +320,3 @@ function MoversCard({ quotes, simulated }) {
   );
 }
 const market = (simulated) => (simulated ? 'No movers yet.' : 'No prices for this group on the current data plan yet.');
-
-/* ------------------------------ Recent trades ----------------------------- */
-function RecentTrades({ rows, quotes, simulated, usdKes }) {
-  const recent = [...rows].sort((a, b) => (b.closedAt || b.openedAt || '').localeCompare(a.closedAt || a.openedAt || '')).slice(0, 6);
-  return (
-    <Card data-tour="home-recent">
-      <CardHeader label="Journal" title="Recent trades" icon={Activity} actions={<Link to="/Journal"><Button size="xs" variant="ghost">Open journal <ArrowRight className="h-3 w-3" /></Button></Link>} />
-      {recent.length === 0 ? (
-        <div className="px-4 py-8 text-center">
-          <p className="text-xs text-slate-400">No trades yet.</p>
-          <Link to="/Journal?new=1"><Button size="xs" variant="primary" icon={Plus} className="mt-3">Log your first trade</Button></Link>
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead><tr className="label border-b border-slate-800/70 text-left">{['Date', 'Symbol', 'Side', 'Qty', 'Entry', 'Last / Exit', 'P&L', 'Emotion', 'Status'].map((h) => <th key={h} className="px-4 py-2 font-semibold">{h}</th>)}</tr></thead>
-            <tbody>
-              {recent.map((r) => {
-                const qt = quotes[r.symbol];
-                const live = shown(qt, simulated) ? qt.price : null;
-                const last = r.status === 'closed' ? r.exit : live;
-                const dp = qt?.dp ?? 2;
-                const kes = r.journal === 'nse';
-                let pnl = null;
-                if (r.status === 'closed') pnl = kes ? r.pnlKes : r.pnl;
-                else if (last != null) pnl = kes ? (last - r.entry) * r.quantity : portfolio([r], quotes, { usdKes }).unrealized;
-                return (
-                  <tr key={`${r.journal}:${r.id}`} className="border-b border-slate-800/40 transition hover:bg-slate-800/20">
-                    <td className="num px-4 py-2.5 text-slate-500">{fmtDate(r.closedAt || r.openedAt)}</td>
-                    <td className="px-4 py-2.5 font-semibold text-slate-100">{qt?.label || r.symbol}</td>
-                    <td className="px-4 py-2.5 capitalize text-slate-400">{r.direction}</td>
-                    <td className="num px-4 py-2.5 text-slate-300">{r.quantity.toLocaleString()}</td>
-                    <td className="num px-4 py-2.5 text-slate-300">{r.entry == null ? '—' : fmtNum(r.entry, dp)}</td>
-                    <td className="num px-4 py-2.5 text-slate-300">{last == null ? '—' : fmtNum(last, dp)}</td>
-                    <td className={cn('num px-4 py-2.5 font-medium', pnl == null ? 'text-slate-500' : pnl >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
-                      {pnl == null ? '—' : kes ? `KES ${fmtKES(pnl, { sign: true, dp: 0 })}` : usd(pnl, { sign: true, dp: 0 })}
-                    </td>
-                    <td className="px-4 py-2.5">{r.emotion ? <Badge tone={{ fomo: 'rose', fearful: 'amber', calm: 'emerald', confident: 'blue', uncertain: 'slate' }[String(r.emotion).toLowerCase()]}>{r.emotion}</Badge> : <span className="text-slate-600">—</span>}</td>
-                    <td className="px-4 py-2.5"><Badge tone={r.status === 'open' ? 'cyan' : 'slate'} dot={r.status === 'open' ? 'pulse' : undefined}>{r.status}</Badge></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  );
-}

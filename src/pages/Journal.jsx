@@ -1,11 +1,12 @@
 import { useMemo, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
-import { BookOpenText, Plus, Wallet, Search, Pencil, Trash2, X, ArrowUpRight, ArrowDownRight, LayoutList, LayoutGrid, Image as ImageIcon, CheckCircle2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BookOpenText, Plus, Wallet, Search, Pencil, Trash2, X, ArrowUpRight, ArrowDownRight, LayoutList, LayoutGrid, Image as ImageIcon, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { Card, PageHeader, Button, Input, Select, Badge, Empty, Tabs, Stat } from '../components/ui';
 import { useEntityList, useEntityMutations } from '../lib/hooks';
 import { useLivePrices } from '../components/market/useLivePrice';
-import TradeForm from '../components/journal/TradeForm';
+import JournalOverview from '../components/journal/JournalOverview';
+import { useTradeLog } from '../components/journal/TradeLogProvider';
 import AccountManager from '../components/journal/AccountManager';
 import AIJournalAnalysis from '../components/journal/AIJournalAnalysis';
 import { tradeStats } from '../api/aiEngine';
@@ -69,17 +70,17 @@ export default function Journal() {
   const [params, setParams] = useSearchParams();
   const { data: trades = [] } = useEntityList('Trade', { sort: '-entry_date' });
   const { data: accounts = [] } = useEntityList('Account');
-  const { create, update, remove } = useEntityMutations('Trade', { successMsg: { create: 'Trade logged', update: 'Trade updated', delete: 'Trade deleted' } });
+  const { remove } = useEntityMutations('Trade', { successMsg: { delete: 'Trade deleted' } });
+  const { openLog } = useTradeLog();
   const quotes = useLivePrices();
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
   const [f, setF] = useState({ q: '', status: 'all', asset: 'all', account: 'all', outcome: 'all' });
   // Cards on phones: a 9-column table does not fit a small screen.
   const [view, setView] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'cards' : 'table'));
   const [accountsOpen, setAccountsOpen] = useState(false);
 
-  useEffect(() => { if (params.get('new')) { setEditing(null); setFormOpen(true); params.delete('new'); setParams(params, { replace: true }); } }, [params, setParams]);
+  // /Journal?new=1 (command palette, sidebar, checklist) opens the trade form.
+  useEffect(() => { if (params.get('new')) { openLog(); params.delete('new'); setParams(params, { replace: true }); } }, [params, setParams, openLog]);
 
   const accMap = Object.fromEntries(accounts.map((a) => [a.id, a]));
   const rows = useMemo(() => trades.filter((t) =>
@@ -97,19 +98,19 @@ export default function Journal() {
     return (move / (risk || 1)) * 400;
   };
 
-  const save = (data) => {
-    if (editing) update.mutate({ id: editing.id, data }, { onSuccess: () => { setFormOpen(false); setDetail(null); } });
-    else create.mutate(data, { onSuccess: () => setFormOpen(false) });
-  };
-
   return (
     <div className="space-y-4">
       <PageHeader icon={BookOpenText} eyebrow="Execution" title="Trade Journal" subtitle="Every trade, every reason, every lesson. Global markets book." tone="emerald"
         actions={<>
-          <Button data-tour="journal-accounts" icon={Wallet} onClick={() => setAccountsOpen(true)}>Accounts{accounts.length ? ` (${accounts.length})` : ''}</Button>
-          <Button data-tour="journal-log-trade" variant="primary" icon={Plus} onClick={() => { setEditing(null); setFormOpen(true); }}>Log trade</Button>
+          <Button data-tour="journal-accounts" icon={Wallet} className="whitespace-nowrap" onClick={() => setAccountsOpen(true)}>Accounts{accounts.length ? ` (${accounts.length})` : ''}</Button>
+          <Link data-tour="journal-precheck" to="/Checklist"><Button icon={ShieldCheck} className="whitespace-nowrap"><span className="sm:hidden">Check</span><span className="hidden sm:inline">Pre-trade check</span></Button></Link>
+          <Button data-tour="journal-log-trade" variant="primary" icon={Plus} className="whitespace-nowrap" onClick={() => openLog()}>Log trade</Button>
         </>} />
       <AccountManager open={accountsOpen} onClose={() => setAccountsOpen(false)} />
+
+      <JournalOverview />
+
+      <h2 className="pt-1 text-sm font-medium text-slate-300">Global markets trades</h2>
 
       <div data-tour="journal-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Filtered trades" value={rows.length} sub={`${rows.filter((r) => r.status === 'open').length} open`} />
@@ -133,7 +134,7 @@ export default function Journal() {
         </div>
 
         {rows.length === 0 ? (
-          <Empty icon={BookOpenText} title="No trades match" body="Adjust filters or log your first trade." action={<Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>Log trade</Button>} />
+          <Empty icon={BookOpenText} title="No trades match" body="Adjust filters or log your first trade." action={<Button variant="primary" icon={Plus} onClick={() => openLog()}>Log trade</Button>} />
         ) : view === 'table' ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-xs">
@@ -183,10 +184,9 @@ export default function Journal() {
         )}
       </Card>
 
-      <TradeForm open={formOpen} onClose={() => setFormOpen(false)} initial={editing} accounts={accounts} onSubmit={save} saving={create.isPending || update.isPending} />
       {detail && (
         <TradeDetail t={detail} account={accMap[detail.account_id]} onClose={() => setDetail(null)}
-          onEdit={() => { setEditing(detail); setFormOpen(true); }}
+          onEdit={() => openLog({ initial: detail, onSaved: () => setDetail(null) })}
           onDelete={() => { if (confirm('Delete this trade? This cannot be undone.')) remove.mutate(detail.id, { onSuccess: () => setDetail(null) }); }} />
       )}
     </div>

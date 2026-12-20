@@ -166,7 +166,8 @@ function Dial({ states, nowMin, timeLabel, tzLabel, focus }) {
 
 /* -------------------------------- Component ------------------------------- */
 
-export default function MarketSessionsClock({ className }) {
+/** `compact`: one column, no outer frame (for the floating widget's panel). */
+export default function MarketSessionsClock({ className, compact = false }) {
   const now = useNow(1000);
   const [focus, setFocus] = useState(null);
   const states = useMemo(() => sessionStates(now), [now]);
@@ -182,8 +183,8 @@ export default function MarketSessionsClock({ className }) {
   const overlap = overlapSummary(states, nowMin);
 
   return (
-    <section className={cn('w-full border-t border-slate-800 pt-4 sm:rounded-xl sm:border sm:bg-surface sm:p-4 xl:w-[520px]', className)} aria-label="Market sessions">
-      <header className="mb-4 flex items-start justify-between gap-3">
+    <section className={cn('w-full', !compact && 'border-t border-slate-800 pt-4 sm:rounded-xl sm:border sm:bg-surface sm:p-4 xl:w-[520px]', className)} aria-label="Market sessions">
+      <header className={cn('mb-4 flex items-start justify-between gap-3', compact && 'pr-7')}>
         <div>
           <h2 className="text-sm font-medium text-slate-100">Market sessions</h2>
           <p className="mt-0.5 text-xs text-slate-400" aria-live="polite">{status}</p>
@@ -191,7 +192,7 @@ export default function MarketSessionsClock({ className }) {
         <span className="shrink-0 text-xs text-slate-500">Times in {tzLabel}</span>
       </header>
 
-      <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+      <div className={cn('flex flex-col items-center gap-5', !compact && 'sm:flex-row sm:items-center')}>
         <Dial states={states} nowMin={nowMin} timeLabel={timeLabel} tzLabel={tzLabel} focus={focus} />
 
         <ul className="w-full divide-y divide-slate-800/70">
