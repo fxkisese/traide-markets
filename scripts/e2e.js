@@ -480,6 +480,38 @@ try {
     r = await m('GET', 'market/briefing?tz=UTC');
     check('briefing: mentions today\'s high-impact events', /Today's calendar/.test(r.body.text) && /came in at 3\.1% vs 3% forecast \(beat\)/.test(r.body.text) && /Fed Chair Powell Speaks at \d\d:\d\d/.test(r.body.text), r.body.text);
 
+    console.log('news about the user\'s instruments');
+    check('my-news: signed out refused', (await client()('GET', 'market/my-news')).status === 401);
+    r = await m('GET', 'market/my-news');
+    const mine = r.body?.instruments || [];
+    const btc = mine.find((i) => i.symbol === 'BTCUSD');
+    const eur = mine.find((i) => i.symbol === 'EURUSD');
+    check('my-news: watchlist first, then journaled instruments', r.status === 200 && mine[0]?.symbol === 'BTCUSD' && btc?.from === 'watchlist' && eur?.from === 'journal' && eur.journaled === true, JSON.stringify(mine.map((i) => [i.symbol, i.from])));
+    check('my-news: headlines matched to each instrument', btc?.headlines.some((h) => h.title === 'Bitcoin climbs past record' && h.direct) && eur?.headlines[0]?.url === 'https://example.test/eur' && eur.headlines[0].direct
+      && !btc.headlines.some((h) => h.url === 'https://example.test/eur'), JSON.stringify({ btc: btc?.headlines, eur: eur?.headlines }));
+    check('my-news: template summary without a model, citing its source', btc?.summary?.by === 'template' && /\[1\]/.test(btc.summary.text) && btc.summary.sources[0]?.url === btc.headlines[0].url && !Number.isNaN(Date.parse(btc.summary.at)), JSON.stringify(btc?.summary));
+
+    {
+      const { createNews } = await import('../server/news.js');
+      const { createInstrumentNews } = await import('../server/instrumentNews.js');
+      const sameNews = createNews({ db, finnhubKey: 'e2e-finnhub-key', fetchImpl: marketFetch, cachePrefix: MARKET_CACHE, feeds: [{ url: 'https://feeds.e2e.test/rss', source: 'E2E Feed', hint: 'forex' }] });
+      let calls = 0;
+      let sent = null;
+      let answer = (p) => ({ stop_reason: 'end_turn', model: 'stub-model', content: [{ type: 'text', text: JSON.stringify({ summaries: p.messages[0].content.includes('BTCUSD') ? [{ symbol: 'BTCUSD', summary: 'Bitcoin set a record [1][9].' }, { symbol: 'EURUSD', summary: 'The euro rose after ECB comments [1].' }] : [] }) }] });
+      const stub = { beta: { messages: { create: async (p) => { calls++; sent = p; return answer(p); } } } };
+      const ai = createInstrumentNews({ db, news: sameNews, client: stub });
+      const out = await ai({ email: mail('market') });
+      const b2 = out.instruments.find((i) => i.symbol === 'BTCUSD');
+      check('my-news AI: one call for all instruments, JSON schema output, fallback on', calls === 1 && sent?.output_config?.format?.type === 'json_schema' && sent.fallbacks === 'default' && sent.betas?.includes('server-side-fallback-2026-07-01'));
+      check('my-news AI: summary kept, citation to a missing headline removed', b2?.summary?.by === 'claude' && b2.summary.text === 'Bitcoin set a record [1].' && b2.summary.model === 'stub-model', JSON.stringify(b2?.summary));
+      await ai({ email: mail('market') });
+      check('my-news AI: summaries cached, not rewritten on every request', calls === 1, calls);
+      answer = () => ({ stop_reason: 'refusal', content: [] });
+      const ai2 = createInstrumentNews({ db, news: sameNews, client: stub });
+      const refused = await ai2({ email: mail('market') });
+      check('my-news AI: a declined request falls back to the template', refused.instruments.find((i) => i.symbol === 'BTCUSD')?.summary?.by === 'template');
+    }
+
     const { createNews } = await import('../server/news.js');
     const ffOnly = createNews({
       db, finnhubKey: 'no-calendar-plan', cachePrefix: `${MARKET_CACHE}ff:`, feeds: [],

@@ -53,6 +53,12 @@ export const fetchCalendar = () => getJSON('/api/market/calendar');
 /** Market headlines, tagged: { sources, updatedAt, stale, error, items: [{ id, title, url, source, publishedAt, tags }] }. */
 export const fetchNews = () => getJSON('/api/market/news');
 
+/**
+ * News about the user's own instruments (watchlist + journal): { generatedAt, newsUpdatedAt, newsStale, newsError, sources,
+ * instruments: [{ symbol, label, name, from, journaled, headlines, summary: { text, by: 'claude'|'template', model, at, sources } | null }] }.
+ */
+export const fetchMyNews = () => getJSON('/api/market/my-news');
+
 /** The same briefing built in the browser from data already on screen (demo mode, or the server is unreachable). */
 export function localBriefing({ rows, quotes, watched = [] }) {
   const fact = (s) => quotes[s] && (quotes[s].real || priceStore.isSimulated) && {

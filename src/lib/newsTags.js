@@ -130,6 +130,49 @@ export function userInterests(symbolsList = []) {
   return { symbols, currencies, classes };
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The headlines about one instrument, best first: [{ ...headline, direct }].
+ * direct: the headline is tagged with the instrument itself (or, for a currency pair, both of its
+ * currencies). Otherwise it is about one of the pair's currencies only, and fills the list only when
+ * there are too few direct ones. Instruments the tagger does not know (searched-for symbols) are
+ * matched on their ticker or the distinctive first word of their name.
+ */
+export function headlinesFor({ symbol, label, name } = {}, items = [], { max = 4 } = {}) {
+  const s = String(symbol || '').toUpperCase();
+  if (!s) return [];
+  const known = !!(INSTRUMENT_MAP[s] || NSE_EODHD[s]);
+  const pair = (INSTRUMENT_MAP[s]?.cls === 'forex' || (!known && /^[A-Z]{6}$/.test(s))) ? [s.slice(0, 3), s.slice(3, 6)] : null;
+  let fallback = null;
+  if (!known && !pair) {
+    const ticker = String(label || '').replace(/\/.*$/, '').trim();
+    const first = String(name || '').split(/\s+/)[0] || '';
+    const res = [
+      /^[A-Z][A-Z0-9.]{1,9}$/.test(ticker) ? new RegExp(`\\b${escapeRe(ticker)}\\b`) : null,
+      first.length > 4 && !/^(the|global|first|united|american|national|international)$/i.test(first) ? new RegExp(`\\b${escapeRe(first)}\\b`, 'i') : null,
+    ].filter(Boolean);
+    if (res.length) fallback = (title) => res.some((re) => re.test(title));
+  }
+  const scored = [];
+  for (const h of items) {
+    const t = h.tags || {};
+    let direct = (t.symbols || []).includes(s) || (fallback ? fallback(h.title || '') : false);
+    let partial = false;
+    if (pair && !direct) {
+      const cur = t.currencies || [];
+      const hits = pair.filter((c) => cur.includes(c)).length;
+      direct = hits === 2;
+      // About one of the pair's currencies alone (e.g. a Fed story for EUR/USD), not another pair (AUD/USD).
+      partial = hits === 1 && cur.every((c) => pair.includes(c));
+    }
+    if (direct || partial) scored.push({ ...h, direct });
+  }
+  scored.sort((a, b) => (b.direct - a.direct) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  const directOnes = scored.filter((h) => h.direct);
+  return (directOnes.length >= 2 ? directOnes : scored).slice(0, max);
+}
+
 /**
  * Headlines ordered for one user: fresh news first, with a boost for news about what they watch
  * and trade, so general market news still shows. Adds `relevant: true` to the ones about them.
