@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, Menu, Bell, X, Clock, Sparkles, Heart, UserPlus, MessageCircle, Settings, LayoutDashboard, BookOpenText, Landmark, Users, LayoutGrid } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Menu, Bell, X, Sparkles, Heart, UserPlus, MessageCircle, Settings, LayoutDashboard, BookOpenText, Landmark, Users, LayoutGrid } from 'lucide-react';
 import { NAV } from './nav';
 import { cn, timeAgo } from './lib/utils';
 import { useAuth } from './lib/AuthContext';
@@ -9,7 +9,8 @@ import MarketTickerStrip from './components/market/MarketTickerStrip';
 import CommandPalette from './components/CommandPalette';
 import { SidebarSearch, TraderStatusWidget, MarketPulse, QuickActions } from './components/sidebar/SidebarWidgets';
 import { Avatar } from './components/ui';
-import { sessionStates, fmtDuration } from './components/market/MarketSessionsClock';
+import FloatingWidgets from './components/FloatingWidgets';
+import { TradeLogProvider } from './components/journal/TradeLogProvider';
 import { USER_BY_EMAIL } from './api/communityUsers';
 import { IS_LOCAL } from './api/base44Client';
 import { useMarketStatus } from './components/market/useLivePrice';
@@ -159,33 +160,6 @@ function MobileTabBar({ onMore, moreOpen }) {
   );
 }
 
-/** Which of the major trading sessions are open, in the viewer's own time zone. */
-function MarketClock() {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
-  const states = sessionStates(now);
-  const open = states.filter((s) => s.isOpen);
-  const soonest = (list) => [...list].sort((a, b) => a.minutesToChange - b.minutesToChange)[0];
-  const short = (s) => s.name.replace(/ \(.*\)$/, '');
-  const closing = soonest(open);
-  const next = soonest(states.filter((s) => !s.isOpen));
-  const label = open.length ? `${open.map(short).join(' · ')} open` : 'Markets closed';
-  const countdown = closing ? `${short(closing)} closes in ${fmtDuration(closing.minutesToChange)}`
-    : next ? `${short(next)} opens in ${fmtDuration(next.minutesToChange)}` : '';
-  const tz = new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value ?? '';
-  return (
-    <div data-tour="topbar-clock" className="hidden items-center gap-3 rounded-full border border-slate-800 bg-surface px-3 py-1.5 md:flex" title="Crypto trades around the clock">
-      <span className={cn('flex items-center gap-1.5 text-xs font-medium', open.length ? 'text-emerald-400' : 'text-slate-500')}>
-        <span className="h-1.5 w-1.5 rounded-full bg-current" />
-        {label}
-      </span>
-      {countdown && <span className="hidden text-2xs text-slate-500 lg:inline">{countdown}</span>}
-      <span className="h-3 w-px bg-slate-800" />
-      <span className="num flex items-center gap-1 text-xs text-slate-300"><Clock className="h-3 w-3 text-slate-500" />{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} <span className="text-2xs text-slate-500">{tz}</span></span>
-    </div>
-  );
-}
-
 export default function Layout() {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('traide:ui:collapsed') === '1'; } catch { return false; } });
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -224,6 +198,7 @@ export default function Layout() {
 
   return (
     <GuideProvider>
+    <TradeLogProvider>
     <div className="flex min-h-full">
       <aside className={cn('fixed inset-y-0 left-0 z-30 hidden border-r border-slate-800 bg-ink transition-[width] duration-300 lg:block', collapsed ? 'w-[68px]' : 'w-[248px]')}>
         {sidebar(false)}
@@ -240,7 +215,6 @@ export default function Layout() {
           <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4">
             <button data-tour="nav-menu-button" onClick={() => setMobileOpen(true)} className="grid h-10 w-10 place-items-center rounded-full text-slate-300 hover:bg-slate-800/60 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo collapsed /></div>
-            <MarketClock />
             <MarketBadge />
             <div className="ml-auto flex items-center gap-1.5">
               <button data-tour="nav-search" onClick={() => setPaletteOpen(true)} className="hidden w-64 items-center justify-between gap-2 rounded-full border border-slate-800 bg-surface px-4 py-2 text-[13px] text-slate-500 transition-colors hover:border-slate-700 sm:flex">
@@ -264,13 +238,15 @@ export default function Layout() {
         <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-4 sm:px-6 sm:py-5 lg:py-6">
           <div key={loc.pathname} className="animate-fadeUp"><Outlet /></div>
         </main>
-        <footer className="border-t border-slate-800 px-4 py-4 text-center text-2xs text-slate-500 sm:px-6 sm:text-xs">
+        <footer className="border-t border-slate-800 px-4 pb-20 pt-4 text-center text-2xs text-slate-500 sm:px-6 sm:text-xs">
           Traide Markets · Educational tool. Not investment advice. Prices from Pyth (real-time where available) and EODHD (delayed or daily close, marked as such); fundamentals are reference values.
         </footer>
       </div>
       <MobileTabBar onMore={() => setMobileOpen(true)} moreOpen={mobileOpen} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <FloatingWidgets />
     </div>
+    </TradeLogProvider>
     </GuideProvider>
   );
 }
