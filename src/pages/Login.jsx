@@ -214,7 +214,6 @@ export default function Login() {
       <main className="login-layout">
         <section className="login-hero">
           <LoginStory energy={energy} cue={done ? 'art' : signup ? 'risk' : 'limit'} />
-          <p className="login-tagline">Journal every trade. Read every market. <span>Built for the NSE.</span></p>
         </section>
 
         <section className="login-side">
