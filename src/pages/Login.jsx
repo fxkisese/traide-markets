@@ -4,7 +4,7 @@ import { Mail, Lock, User, Eye, EyeOff, ArrowRight, AlertTriangle, Loader2 } fro
 import { base44 } from '../api/base44Client';
 import { cn } from '../lib/utils';
 import { setDarkChrome } from '../lib/platform';
-import LoginArt from '../components/login/LoginArt';
+import LoginStory from '../components/login/LoginStory';
 import CandleField from '../components/login/CandleField';
 import { nseStatus, greeting } from '../components/login/marketStatus';
 import GoogleButton, { useGoogleClientId } from '../components/login/GoogleButton';
@@ -213,7 +213,7 @@ export default function Login() {
 
       <main className="login-layout">
         <section className="login-hero">
-          <LoginArt energy={energy} />
+          <LoginStory energy={energy} cue={done ? 'art' : signup ? 'risk' : 'limit'} />
           <p className="login-tagline">Journal every trade. Read every market. <span>Built for the NSE.</span></p>
         </section>
 
