@@ -375,6 +375,18 @@ body { -webkit-tap-highlight-color: transparent; }
 
 .login-form { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 18px; padding: 26px 20px 22px; }
 @media (min-width: 400px) { .login-form { padding: 30px 28px 24px; } }
+/* Desktop: the card is a full-height panel that mirrors the story panel (same height, corners, border),
+   with the form centred in it and the legal links along its foot. A panel this size does not tilt. */
+@media (min-width: 1024px) {
+  .login-layout { column-gap: 14px; }
+  .login-side { max-width: none; align-self: start; position: sticky; top: 14px; height: calc(100vh - 28px); height: calc(100dvh - 28px); }
+  .login-card {
+    height: 100%; display: flex; overflow-y: auto;
+    border-radius: 28px; border-color: rgba(255, 255, 255, .07); transform: none;
+  }
+  .login-form { width: min(100%, 420px); margin: auto; padding-top: 48px; padding-bottom: 64px; } /* auto margins centre it without clipping when it scrolls */
+  .login-foot { position: absolute; z-index: 3; left: 0; right: 0; bottom: 22px; margin: 0; }
+}
 
 .login-pill {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 11.5px;
