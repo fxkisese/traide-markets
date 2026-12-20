@@ -252,8 +252,9 @@ body { -webkit-tap-highlight-color: transparent; }
 }
 @media (min-width: 1024px) {
   .login-story {
-    width: 100%; height: 100%; border-radius: 28px; border: 1px solid rgba(255, 255, 255, .07);
-    box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .05);
+    /* the left half of the one panel; the card is the right half */
+    width: 100%; height: 100%; border-radius: 28px 0 0 28px; border: 1px solid rgba(255, 255, 255, .07); border-right: 0;
+    box-shadow: -30px 30px 80px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .05);
   }
 }
 .login-story-frame { position: absolute; inset: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -280,7 +281,8 @@ body { -webkit-tap-highlight-color: transparent; }
 .login-story-shade {
   position: absolute; inset: 0; z-index: 2; pointer-events: none;
   background: linear-gradient(to bottom, rgba(0, 0, 0, .55), transparent 18%),
-    linear-gradient(to top, rgba(0, 0, 0, .88), rgba(0, 0, 0, .35) 28%, transparent 50%);
+    linear-gradient(to top, rgba(0, 0, 0, .88), rgba(0, 0, 0, .35) 28%, transparent 50%),
+    linear-gradient(to left, rgba(0, 0, 0, .4), transparent 10%); /* settles the photo into the form half */
 }
 @media (max-width: 1023px) { .login-story-shade { background: linear-gradient(to bottom, rgba(0, 0, 0, .6), transparent 26%); } }
 .login-story-grain {
@@ -375,14 +377,16 @@ body { -webkit-tap-highlight-color: transparent; }
 
 .login-form { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 18px; padding: 26px 20px 22px; }
 @media (min-width: 400px) { .login-form { padding: 30px 28px 24px; } }
-/* Desktop: the card is a full-height panel that mirrors the story panel (same height, corners, border),
-   with the form centred in it and the legal links along its foot. A panel this size does not tilt. */
+/* Desktop: the story and the card are the two halves of one rounded panel. The card is the right half,
+   full height, with the form centred in it and the legal links along its foot; a hairline divides the
+   halves. A panel this size does not tilt. */
 @media (min-width: 1024px) {
-  .login-layout { column-gap: 14px; }
+  .login-layout { column-gap: 0; }
   .login-side { max-width: none; align-self: start; position: sticky; top: 14px; height: calc(100vh - 28px); height: calc(100dvh - 28px); }
   .login-card {
-    height: 100%; display: flex; overflow-y: auto;
-    border-radius: 28px; border-color: rgba(255, 255, 255, .07); transform: none;
+    height: 100%; display: flex; overflow-y: auto; transform: none;
+    border-radius: 0 28px 28px 0; border-color: rgba(255, 255, 255, .07); border-left-color: rgba(255, 255, 255, .1);
+    box-shadow: 30px 30px 80px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .05);
   }
   .login-form { width: min(100%, 420px); margin: auto; padding-top: 48px; padding-bottom: 64px; } /* auto margins centre it without clipping when it scrolls */
   .login-foot { position: absolute; z-index: 3; left: 0; right: 0; bottom: 22px; margin: 0; }
