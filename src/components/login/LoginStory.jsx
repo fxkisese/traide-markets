@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 import LoginArt from './LoginArt';
 
-/** Story frames. `seconds` is how long each stays up; the progress bar's CSS animation times it. */
+/** Story frames. `seconds` is how long each stays up. */
 export const SLIDES = [
   {
     id: 'art', seconds: 9,
@@ -17,15 +17,13 @@ export const SLIDES = [
     eyebrow: 'Mindset · Conviction', caption: 'Take the trade you planned. Journal the one you took.',
   },
 ];
-const pad = (n) => String(n).padStart(2, '0');
 
 /**
  * The sign-in hero as a short story, filling the screen: the TRAIDE art, then the mindset photos,
- * crossfading on a timer (story bars; hover pauses, a click or tap moves on). A blurred copy of the
- * current photo washes the whole page behind the sign-in card.
+ * crossfading on a timer (hover pauses, a click or tap moves on). A blurred copy of the current photo
+ * washes the whole page behind the sign-in card.
  * `cue` names a slide to jump to when it changes: the page sends 'risk' when someone chooses to sign up,
  * 'limit' when they go back to signing in, and 'art' on success, so the logo lights up as the desk opens.
- * With reduced motion the CSS animations are off, so nothing advances by itself; the bars still work.
  */
 export default function LoginStory({ energy = 0, cue }) {
   const [index, setIndex] = useState(0);
@@ -40,6 +38,15 @@ export default function LoginStory({ energy = 0, cue }) {
 
   const next = () => setIndex((n) => (n + 1) % SLIDES.length);
 
+  // Each slide stays up for its `seconds`, then the next. Hover pauses (the slide gets its full time
+  // again after); with reduced motion nothing advances by itself.
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const id = setTimeout(next, SLIDES[index].seconds * 1000);
+    return () => clearTimeout(id);
+  }, [index, paused]);
+
   return (
     <>
       <div className="login-ambient" aria-hidden="true">
@@ -48,7 +55,7 @@ export default function LoginStory({ energy = 0, cue }) {
         ))}
       </div>
 
-      <div className="login-story">
+      <div className="login-story" onPointerEnter={(e) => e.pointerType === 'mouse' && setPaused(true)} onPointerLeave={() => setPaused(false)}>
         <div className="login-story-frame" onClick={next}>
           {SLIDES.map((s, k) => (
             <div key={s.id} className={cn('login-story-slide', `is-${s.id}`, k === index && 'is-active')} aria-hidden={k !== index}>
@@ -72,27 +79,6 @@ export default function LoginStory({ energy = 0, cue }) {
           <div key={slide.id} className="login-story-caption">
             <span className="login-story-eyebrow">{slide.eyebrow}</span>
             <p>{slide.caption}</p>
-          </div>
-          <div className="login-story-nav">
-            <span className="login-story-count"><b>{pad(index + 1)}</b> / {pad(SLIDES.length)}</span>
-            <div className="login-story-bars">
-              {SLIDES.map((s, k) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={cn('login-story-bar', k < index && 'is-seen', k === index && 'is-active')}
-                  onClick={() => setIndex(k)}
-                  aria-label={`Show ${s.alt || 'the TRAIDE Markets logo'}`}
-                  aria-current={k === index}
-                >
-                  <i
-                    key={k === index ? `on-${index}` : 'off'}
-                    style={{ '--dur': `${s.seconds}s` }}
-                    onAnimationEnd={k === index ? (e) => e.animationName === 'login-story-fill' && next() : undefined}
-                  />
-                </button>
-              ))}
-            </div>
           </div>
         </div>
       </div>
