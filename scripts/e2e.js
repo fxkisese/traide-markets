@@ -448,6 +448,9 @@ try {
     r = await m('GET', 'market/briefing');
     check('briefing: global overview with no watchlist or trades', r.status === 200 && r.body.personalized === false && /Market summary/.test(r.body.text) && /first trade/.test(r.body.text), r.status);
     check('briefing: falls back to the fact template without a model', r.body.generatedBy === 'template');
+    check('briefing: market mood from the markets with prices', !!r.body.mood?.label && r.body.mood.signals.some((s) => s.key === 'crypto' && s.symbol === 'BTCUSD') && typeof r.body.mood.explain === 'string' && r.body.mood.explain.length > 10, JSON.stringify(r.body.mood));
+    check('briefing: no main instrument without a watchlist or trades', r.body.main === null);
+    check('briefing: what to keep an eye on, including what would change the mood', Array.isArray(r.body.watch) && r.body.watch.some((w) => w.kind === 'warning'), JSON.stringify(r.body.watch));
     r = await m('POST', 'entities/WatchlistItem', { symbol: 'BTCUSD', name: 'Bitcoin', label: 'BTC', asset_class: 'crypto', market: 'Crypto' });
     check('watchlist: add any instrument', r.status === 201 && r.body.symbol === 'BTCUSD', r.status);
     check('watchlist: same symbol twice refused', (await m('POST', 'entities/WatchlistItem', { symbol: 'BTCUSD' })).status === 409);
@@ -455,6 +458,8 @@ try {
     await m('POST', 'entities/Trade', { symbol: 'EURUSD', status: 'closed', pnl: 120, entry_date: new Date().toISOString(), exit_date: new Date().toISOString() });
     r = await m('GET', 'market/briefing');
     check('briefing: personalised to watchlist and trades', r.body.personalized === true && r.body.focus.includes('BTCUSD') && r.body.focus.includes('EURUSD') && /1 closed trade/.test(r.body.text), JSON.stringify(r.body.focus));
+    check('briefing: main instrument is the first watched, with a note', r.body.main?.symbol === 'BTCUSD' && r.body.main.price === 45000 && /today/.test(r.body.main.note) && 'support' in r.body.main && 'resistance' in r.body.main, JSON.stringify(r.body.main));
+    check('briefing: the user\'s markets marked in the mood table', r.body.mood?.signals.find((s) => s.key === 'crypto')?.yours === true);
 
     console.log('economic calendar and news');
     check('calendar: signed out refused', (await client()('GET', 'market/calendar')).status === 401);
@@ -479,6 +484,57 @@ try {
 
     r = await m('GET', 'market/briefing?tz=UTC');
     check('briefing: mentions today\'s high-impact events', /Today's calendar/.test(r.body.text) && /came in at 3\.1% vs 3% forecast \(beat\)/.test(r.body.text) && /Fed Chair Powell Speaks at \d\d:\d\d/.test(r.body.text), r.body.text);
+    check('briefing: released result and next event in Keep an eye on', r.body.watch.some((w) => w.kind === 'result' && /CPI y\/y/.test(w.title) && /3\.1% vs 3% forecast \(beat\)/.test(w.text)) && r.body.watch.some((w) => w.kind === 'event' && /Fed Chair Powell Speaks/.test(w.title) && /^\d\d:\d\d$/.test(w.time)), JSON.stringify(r.body.watch));
+    {
+      const { createBriefing } = await import('../server/briefing.js');
+      let calls = 0;
+      let sent = null;
+      let answer = () => ({ stop_reason: 'end_turn', model: 'stub-model', content: [{ type: 'text', text: JSON.stringify({ explain: 'Investors are buying bitcoin.', focus_note: 'Bitcoin is higher today.' }) }] });
+      const stub = { beta: { messages: { create: async (p) => { calls++; sent = p; return answer(p); } } } };
+      const { createMarket } = await import('../server/market.js');
+      const sameMarket = createMarket({ db, apiKey: 'e2e-eodhd-key', pythKey: 'e2e-pyth-key', fetchImpl: marketFetch, cachePrefix: MARKET_CACHE });
+      const brief = createBriefing({ db, market: sameMarket, client: stub });
+      const out = await brief({ email: mail('market') }, { tz: 'UTC' });
+      check('briefing AI: explanations from Claude, JSON schema output, fallback on', out?.generatedBy === 'claude' && out.mood.explain === 'Investors are buying bitcoin.' && out.main.note === 'Bitcoin is higher today.'
+        && sent?.output_config?.format?.type === 'json_schema' && sent.fallbacks === 'default', JSON.stringify(out?.mood?.explain));
+      await brief({ email: mail('market') }, { tz: 'UTC' });
+      check('briefing AI: kept while the mood is unchanged', calls === 1, calls);
+      answer = () => ({ stop_reason: 'refusal', content: [] });
+      const refused = await createBriefing({ db, market: sameMarket, client: stub })({ email: mail('market') }, { tz: 'UTC' });
+      check('briefing AI: a declined request falls back to the template', refused.generatedBy === 'template' && refused.mood.explain.length > 10);
+    }
+
+    console.log('news about the user\'s instruments');
+    check('my-news: signed out refused', (await client()('GET', 'market/my-news')).status === 401);
+    r = await m('GET', 'market/my-news');
+    const mine = r.body?.instruments || [];
+    const btc = mine.find((i) => i.symbol === 'BTCUSD');
+    const eur = mine.find((i) => i.symbol === 'EURUSD');
+    check('my-news: watchlist first, then journaled instruments', r.status === 200 && mine[0]?.symbol === 'BTCUSD' && btc?.from === 'watchlist' && eur?.from === 'journal' && eur.journaled === true, JSON.stringify(mine.map((i) => [i.symbol, i.from])));
+    check('my-news: headlines matched to each instrument', btc?.headlines.some((h) => h.title === 'Bitcoin climbs past record' && h.direct) && eur?.headlines[0]?.url === 'https://example.test/eur' && eur.headlines[0].direct
+      && !btc.headlines.some((h) => h.url === 'https://example.test/eur'), JSON.stringify({ btc: btc?.headlines, eur: eur?.headlines }));
+    check('my-news: template summary without a model, citing its source', btc?.summary?.by === 'template' && /\[1\]/.test(btc.summary.text) && btc.summary.sources[0]?.url === btc.headlines[0].url && !Number.isNaN(Date.parse(btc.summary.at)), JSON.stringify(btc?.summary));
+
+    {
+      const { createNews } = await import('../server/news.js');
+      const { createInstrumentNews } = await import('../server/instrumentNews.js');
+      const sameNews = createNews({ db, finnhubKey: 'e2e-finnhub-key', fetchImpl: marketFetch, cachePrefix: MARKET_CACHE, feeds: [{ url: 'https://feeds.e2e.test/rss', source: 'E2E Feed', hint: 'forex' }] });
+      let calls = 0;
+      let sent = null;
+      let answer = (p) => ({ stop_reason: 'end_turn', model: 'stub-model', content: [{ type: 'text', text: JSON.stringify({ summaries: p.messages[0].content.includes('BTCUSD') ? [{ symbol: 'BTCUSD', summary: 'Bitcoin set a record [1][9].' }, { symbol: 'EURUSD', summary: 'The euro rose after ECB comments [1].' }] : [] }) }] });
+      const stub = { beta: { messages: { create: async (p) => { calls++; sent = p; return answer(p); } } } };
+      const ai = createInstrumentNews({ db, news: sameNews, client: stub });
+      const out = await ai({ email: mail('market') });
+      const b2 = out.instruments.find((i) => i.symbol === 'BTCUSD');
+      check('my-news AI: one call for all instruments, JSON schema output, fallback on', calls === 1 && sent?.output_config?.format?.type === 'json_schema' && sent.fallbacks === 'default' && sent.betas?.includes('server-side-fallback-2026-07-01'));
+      check('my-news AI: summary kept, citation to a missing headline removed', b2?.summary?.by === 'claude' && b2.summary.text === 'Bitcoin set a record [1].' && b2.summary.model === 'stub-model', JSON.stringify(b2?.summary));
+      await ai({ email: mail('market') });
+      check('my-news AI: summaries cached, not rewritten on every request', calls === 1, calls);
+      answer = () => ({ stop_reason: 'refusal', content: [] });
+      const ai2 = createInstrumentNews({ db, news: sameNews, client: stub });
+      const refused = await ai2({ email: mail('market') });
+      check('my-news AI: a declined request falls back to the template', refused.instruments.find((i) => i.symbol === 'BTCUSD')?.summary?.by === 'template');
+    }
 
     const { createNews } = await import('../server/news.js');
     const ffOnly = createNews({

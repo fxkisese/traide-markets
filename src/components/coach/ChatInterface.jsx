@@ -8,7 +8,8 @@ import { cn } from '../../lib/utils';
 
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch { return null; } };
 
-export default function ChatInterface({ channel = 'coach', starter = ['How am I doing?', "What's happening in the market today?", 'Any buy signals today?', 'I keep FOMO buying'], className, compact }) {
+/** ask: a question to send as soon as the chat opens (e.g. typed on the Home briefing). */
+export default function ChatInterface({ ask, channel = 'coach', starter = ['How am I doing?', "What's happening in the market today?", 'Any buy signals today?', 'I keep FOMO buying'], className, compact }) {
   const key = `traide:chat:${channel}`;
   const { user } = useAuth();
   const { data: trades = [] } = useEntityList('NSETrade');
@@ -18,6 +19,7 @@ export default function ChatInterface({ channel = 'coach', starter = ['How am I 
   const [busy, setBusy] = useState(false);
   const [suggestions, setSuggestions] = useState(starter);
   const endRef = useRef(null);
+  const asked = useRef(null);
 
   useEffect(() => { try { localStorage.setItem(key, JSON.stringify(msgs.slice(-60))); } catch { /* ignore */ } endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs, key]);
 
@@ -35,6 +37,13 @@ export default function ChatInterface({ channel = 'coach', starter = ['How am I 
       setMsgs((m) => [...m, { role: 'assistant', content: `Something went wrong: ${e.message}`, at: Date.now() }]);
     } finally { setBusy(false); }
   };
+
+  // Sent once per question, even when React runs effects twice in development.
+  useEffect(() => {
+    if (!ask || asked.current === ask) return;
+    asked.current = ask;
+    send(ask);
+  }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className={cn('flex h-full min-h-0 flex-col', className)}>

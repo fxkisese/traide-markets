@@ -14,6 +14,7 @@ import TABLES from './tables.js';
 import { createMarket } from './market.js';
 import { createBriefing } from './briefing.js';
 import { createNews } from './news.js';
+import { createInstrumentNews } from './instrumentNews.js';
 import { verifyGoogleIdToken } from './google.js';
 import { createLessonDrafter } from './lessonDraft.js';
 
@@ -73,6 +74,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     db, finnhubKey: marketOptions?.finnhubKey || null, fetchImpl: marketOptions?.fetchImpl, cachePrefix: marketOptions?.cachePrefix, feeds: marketOptions?.feeds,
   });
   const briefing = market ? createBriefing({ db, market, ai, news }) : null;
+  const myNews = marketOptions?.myNews || createInstrumentNews({ db, news, market, ai });
   const admins = new Set(adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
   const columnCache = new Map();
 
@@ -493,10 +495,12 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         const rows = await db(`select email, full_name, username, profile_picture from app_user where email = any($1)`, [emails]);
         return { status: 200, body: Object.fromEntries(rows.map((r) => [r.email, { full_name: r.full_name || r.username || r.email.split('@')[0], username: r.username || r.email.split('@')[0], profile_picture: r.profile_picture }])) };
       }
-      if (seg[0] === 'market' && ['calendar', 'news'].includes(seg[1]) && method === 'GET') {
-        // Economic calendar and headlines (server/news.js). Signed-in users only, like prices.
+      if (seg[0] === 'market' && ['calendar', 'news', 'my-news'].includes(seg[1]) && method === 'GET') {
+        // Economic calendar and headlines (server/news.js), and news about the user's own instruments
+        // (server/instrumentNews.js). Signed-in users only, like prices.
         const user = await currentUser(headers);
         if (!user) fail(401, 'Not signed in.');
+        if (seg[1] === 'my-news') return { status: 200, body: await myNews(user) };
         return { status: 200, body: seg[1] === 'calendar' ? await news.calendar() : await news.headlines() };
       }
       if (seg[0] === 'market' && ['quotes', 'history', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {

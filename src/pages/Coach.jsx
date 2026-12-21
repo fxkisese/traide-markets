@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { Bot, Target, Brain, Shield, TrendingUp, Coins, GraduationCap, Sparkles } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Badge, Segmented } from '../components/ui';
@@ -25,6 +27,10 @@ export default function Coach() {
   const usdKes = fx && !fx.unavailable && (fx.real || fx.status === 'simulated') ? fx.price : null;
   const st = summarize(normalizeTrades(trades, nse, { usdKes }));
   const mode = useMutation({ mutationFn: (m) => base44.auth.updateMe({ coach_mode: m }) });
+  // /Coach?ask=…: a question from the Home briefing, sent once; the address is then cleaned so a reload doesn't ask again.
+  const [params, setParams] = useSearchParams();
+  const [question] = useState(() => (params.get('ask') || '').slice(0, 500));
+  useEffect(() => { if (params.has('ask')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = (q) => {
     const el = document.querySelector('textarea[placeholder^="Ask your coach"]');
@@ -42,7 +48,7 @@ export default function Coach() {
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
         <Card data-tour="coach-chat" className="flex h-[calc(100vh-220px)] min-h-[560px] flex-col overflow-hidden">
           <CardHeader label="Session" title="Mentor chat" icon={Sparkles} iconTone="text-purple-400" actions={<Badge tone="emerald" dot="pulse">online</Badge>} />
-          <ChatInterface channel="coach" className="relative flex-1" />
+          <ChatInterface ask={question} channel="coach" className="relative flex-1" />
         </Card>
 
         <div className="space-y-4">

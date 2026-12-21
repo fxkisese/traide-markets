@@ -8,6 +8,7 @@ import { INSTRUMENTS, NSE_EODHD, OVERVIEW_SYMBOLS } from '../lib/instruments';
 import { NSE_STOCKS } from '../components/nse/nseData';
 import { briefingFromFacts } from '../lib/briefingTemplate';
 import { summarize, mostTraded } from '../lib/journalStats';
+import { marketMood, watchList, focusNote } from '../lib/marketMood';
 
 async function getJSON(path) {
   const res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -53,6 +54,12 @@ export const fetchCalendar = () => getJSON('/api/market/calendar');
 /** Market headlines, tagged: { sources, updatedAt, stale, error, items: [{ id, title, url, source, publishedAt, tags }] }. */
 export const fetchNews = () => getJSON('/api/market/news');
 
+/**
+ * News about the user's own instruments (watchlist + journal): { generatedAt, newsUpdatedAt, newsStale, newsError, sources,
+ * instruments: [{ symbol, label, name, from, journaled, headlines, summary: { text, by: 'claude'|'template', model, at, sources } | null }] }.
+ */
+export const fetchMyNews = () => getJSON('/api/market/my-news');
+
 /** The same briefing built in the browser from data already on screen (demo mode, or the server is unreachable). */
 export function localBriefing({ rows, quotes, watched = [] }) {
   const fact = (s) => quotes[s] && (quotes[s].real || priceStore.isSimulated) && {
@@ -70,5 +77,15 @@ export function localBriefing({ rows, quotes, watched = [] }) {
     overview: OVERVIEW_SYMBOLS.map(fact).filter(Boolean),
     perf: rows.length ? { days: 30, closed: s.closed, open: s.open, net: s.net, winRate: s.winRate, profitFactor: s.profitFactor, best: s.best, worst: s.worst, worstSymbol: worst?.symbol } : null,
   };
-  return { text: briefingFromFacts(facts), generatedBy: 'template', personalized: facts.personalized, delayed: facts.focus.concat(facts.overview).some((x) => x.status !== 'live') };
+  const traded = mostTraded(rows, 5).map((t) => t.symbol);
+  const mood = marketMood(Object.fromEntries(facts.overview.map((x) => [x.symbol, x])), { mine: [...watched, ...traded] });
+  // No daily candles in the browser, so no support and resistance here.
+  const m = facts.personalized ? facts.focus[0] : null;
+  return {
+    mood,
+    main: m ? { ...m, support: null, resistance: null, note: focusNote(m, mood) } : null,
+    watch: watchList({ mood, focus: facts.focus }),
+    text: briefingFromFacts(facts), generatedBy: 'template', personalized: facts.personalized,
+    delayed: facts.focus.concat(facts.overview).some((x) => x.status !== 'live'), asOf: new Date().toISOString(),
+  };
 }
