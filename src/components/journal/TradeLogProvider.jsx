@@ -9,12 +9,12 @@ import TradeForm from './TradeForm';
 const TradeLogContext = createContext(null);
 
 export function TradeLogProvider({ children }) {
-  // null: closed. { initial, onSaved }: open, editing `initial` (or a new trade when it is null).
+  // null: closed. { initial, preset, onSaved }: open, editing `initial` (or a new trade, starting from `preset`, when it is null).
   const [session, setSession] = useState(null);
   const { data: accounts = [] } = useEntityList('Account');
   const { create, update } = useEntityMutations('Trade', { successMsg: { create: 'Trade logged', update: 'Trade updated' } });
 
-  const openLog = useCallback(({ initial = null, onSaved } = {}) => setSession({ initial, onSaved }), []);
+  const openLog = useCallback(({ initial = null, preset = null, onSaved } = {}) => setSession({ initial, preset, onSaved }), []);
   const close = useCallback(() => setSession(null), []);
 
   const save = (data) => {
@@ -27,13 +27,13 @@ export function TradeLogProvider({ children }) {
   return (
     <TradeLogContext.Provider value={value}>
       {children}
-      <TradeForm open={!!session} onClose={close} initial={session?.initial ?? null} accounts={accounts}
+      <TradeForm open={!!session} onClose={close} initial={session?.initial ?? null} preset={session?.preset ?? null} accounts={accounts}
         onSubmit={save} saving={create.isPending || update.isPending} />
     </TradeLogContext.Provider>
   );
 }
 
-/** { openLog({ initial?, onSaved? }), close(), isOpen } */
+/** { openLog({ initial?, preset?, onSaved? }), close(), isOpen } */
 export function useTradeLog() {
   const ctx = useContext(TradeLogContext);
   if (!ctx) throw new Error('useTradeLog must be used inside <TradeLogProvider>');

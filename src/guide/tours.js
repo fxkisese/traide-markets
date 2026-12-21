@@ -66,7 +66,7 @@ export const WELCOME = {
       body: 'Press **Ctrl K** or tap Search, then type a page, a share like SCOM, or “log”.',
       variants: { 'nav-tabbar': { title: 'Your shortcuts', body: 'The bottom bar takes you to Home, your Journal, the NSE Hub and Community. “More” opens the full menu.' } } },
     { target: 'home-briefing', title: 'Today’s briefing',
-      body: 'Home is for the markets: a short daily briefing, the economic calendar and the news.' },
+      body: 'Home is for the markets: today’s mood and what drives it, the economic calendar and the news.' },
     { target: 'float-log-trade', title: 'Log every trade',
       body: 'Writing down each trade, and why you took it, is how you learn from it. This button is on every page and opens the trade form.' },
     { target: 'float-sessions', title: 'Market hours',
@@ -127,7 +127,7 @@ export const TOURS = [
     tips: ['The market sessions pill in the corner shows which markets are open, on every page.'],
     mistakes: ['Looking for your P&L here: it moved to the Journal page.'],
     steps: [
-      { target: 'home-briefing', title: 'Today’s briefing', body: 'A short daily summary of your journal and the markets. “Auto” means it was written by rules instead of AI.' },
+      { target: 'home-briefing', title: 'Today’s briefing', body: 'The market mood today (risk-on or risk-off), the markets behind it, what to watch and your main instrument. “Auto” means the words were written by rules instead of AI.' },
       { target: 'econ-calendar', title: 'Economic calendar', body: 'Scheduled releases such as interest-rate decisions. High-impact ones can move prices sharply.' },
       { target: 'home-watchlist', title: 'Your instruments', body: 'News about what you watch or have traded, with a short summary. Tap a [1] in a summary to open that source.' },
       { target: 'news-feed', title: 'Market news', body: 'All headlines, with the ones about your markets first.' },

@@ -1,8 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Sparkles, ArrowRight, Clock } from 'lucide-react';
-import { Card, CardHeader, Badge, Button, Markdown, Skeleton } from '../components/ui';
 import { useEntityList } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
 import { useLivePrices, useMarketStatus } from '../components/market/useLivePrice';
@@ -11,8 +7,7 @@ import { normalizeTrades, summarize, mostTraded } from '../lib/journalStats';
 import EconomicCalendar from '../components/market/EconomicCalendar';
 import NewsFeed from '../components/market/NewsFeed';
 import MyInstrumentsNews from '../components/market/MyInstrumentsNews';
-import { fetchBriefing, localBriefing } from '../api/market';
-import { cn } from '../lib/utils';
+import BriefingCard from '../components/market/BriefingCard';
 
 /*
  * Home is about the markets: today's briefing, the economic calendar, market news, and news about
@@ -92,47 +87,14 @@ export default function Home() {
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-100 sm:text-[28px]">{greeting}, {firstName}</h1>
       </header>
 
-      <div className="grid gap-5 xl:grid-cols-3">
-        <BriefingCard rows={rows} quotes={quotes} watched={watchlist.map((w) => w.symbol)} simulated={simulated} journalKey={journalKey} enabled={!!user} />
-        <EconomicCalendar className="xl:col-span-2" enabled={!!user && !simulated} />
-      </div>
+      <BriefingCard rows={rows} quotes={quotes} watched={watchlist.map((w) => w.symbol)} simulated={simulated} journalKey={journalKey} enabled={!!user} />
 
       <div className="grid gap-5 xl:grid-cols-3">
-        <MyInstrumentsNews className="xl:col-span-2" watchlist={watchlist} journalSymbols={journalSymbols} quotes={quotes} simulated={simulated} enabled={!!user && !simulated} />
+        <EconomicCalendar className="xl:col-span-2" enabled={!!user && !simulated} />
         <NewsFeed symbols={newsSymbols} enabled={!!user && !simulated} />
       </div>
-    </div>
-  );
-}
 
-/* -------------------------------- Briefing -------------------------------- */
-function BriefingCard({ className, rows, quotes, watched, simulated, journalKey, enabled }) {
-  const remote = useQuery({
-    queryKey: ['briefing', watched.join(','), journalKey],
-    queryFn: fetchBriefing,
-    enabled: enabled && !simulated,
-    staleTime: 5 * 60_000,
-    refetchInterval: 15 * 60_000,
-    retry: 0,
-  });
-  // Demo mode, or the server could not write one: the same facts, written up in the browser.
-  const fallback = useMemo(
-    () => ((simulated || remote.isError) ? localBriefing({ rows, quotes, watched }) : null),
-    // Quotes change every few seconds; the fallback only needs to follow the journal and the watchlist.
-    [simulated, remote.isError, journalKey, watched.join(','), Object.keys(quotes).length], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const b = remote.data || fallback;
-  return (
-    <Card data-tour="home-briefing" className={cn('flex flex-col overflow-hidden', className)}>
-      <CardHeader label="Coach AI" title="Today's briefing" icon={Sparkles} iconTone="text-purple-400"
-        actions={b && <Badge tone={b.generatedBy === 'claude' ? 'purple' : 'slate'}>{b.generatedBy === 'claude' ? 'AI' : 'Auto'}</Badge>} />
-      <div className="relative flex-1 overflow-y-auto px-4 py-3" style={{ maxHeight: 360 }}>
-        {b ? <Markdown text={b.text} className="text-xs" /> : <div className="space-y-2"><Skeleton className="h-3 w-3/4" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-2/3" /></div>}
-        {b && !simulated && b.delayed && <p className="mt-2 flex items-center gap-1 text-2xs text-slate-500"><Clock className="h-2.5 w-2.5" />Some prices are delayed.</p>}
-      </div>
-      <div className="border-t border-slate-800/70 p-3">
-        <Link to="/Coach"><Button variant="subtle" size="sm" className="w-full">Continue with coach <ArrowRight className="h-3 w-3" /></Button></Link>
-      </div>
-    </Card>
+      <MyInstrumentsNews watchlist={watchlist} journalSymbols={journalSymbols} quotes={quotes} simulated={simulated} enabled={!!user && !simulated} />
+    </div>
   );
 }

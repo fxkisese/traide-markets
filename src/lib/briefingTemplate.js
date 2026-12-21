@@ -11,7 +11,7 @@ const price = (q) => (q.price == null ? '—' : q.price.toLocaleString('en-US', 
 const USD_SENSITIVE = ['XAUUSD', 'XAGUSD', 'US500', 'NAS100', 'US30', 'BTCUSD'];
 const GENERIC = { USD: 'USD pairs, gold and US indices', EUR: 'EUR pairs', GBP: 'GBP pairs', JPY: 'JPY pairs', AUD: 'AUD pairs', NZD: 'NZD pairs', CAD: 'CAD pairs and oil', CHF: 'CHF pairs', CNY: 'AUD, NZD and Asian markets', KES: 'USD/KES and Nairobi stocks' };
 /** Which of the user's instruments a currency's release could move, or the usual ones. */
-function affects(cur, focus) {
+export function affects(cur, focus) {
   if (!cur) return 'markets broadly';
   const mine = focus.filter((q) => q.symbol?.includes(cur) || (cur === 'USD' && USD_SENSITIVE.includes(q.symbol))).map((q) => q.label).slice(0, 3);
   return mine.length ? mine.join(', ') : GENERIC[cur] || `${cur} pairs`;

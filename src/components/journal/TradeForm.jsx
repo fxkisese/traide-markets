@@ -17,7 +17,8 @@ const blank = () => ({
   notes: '', mistakes: '', emotions: 'calm', tags: [], chart_image_url: '', trade_quality: 'B', checklist_completed: false,
 });
 
-export default function TradeForm({ open, onClose, onSubmit, initial, accounts = [], saving }) {
+/** initial: a trade to edit. preset: starting values for a new trade, e.g. { symbol: 'XAUUSD' }. */
+export default function TradeForm({ open, onClose, onSubmit, initial, preset, accounts = [], saving }) {
   const [f, setF] = useState(blank());
   const [addingAccount, setAddingAccount] = useState(false);
   const [formError, setFormError] = useState('');
@@ -35,6 +36,7 @@ export default function TradeForm({ open, onClose, onSubmit, initial, accounts =
     } else {
       const b = blank();
       b.account_id = accounts[0]?.id ?? '';
+      if (preset?.symbol && GLOBAL_MAP[preset.symbol]) { b.symbol = preset.symbol; b.asset_type = GLOBAL_MAP[preset.symbol].asset ?? b.asset_type; }
       b.entry_price = quoteOf(b.symbol);
       setAutoEntry(b.entry_price);
       setF(b);
