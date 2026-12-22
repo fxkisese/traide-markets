@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Landmark, Brain, BookOpenText, Briefcase, Zap, GraduationCap, Bot, Users, Plus } from 'lucide-react';
+import { Landmark, Brain, List, BookOpenText, Briefcase, Zap, GraduationCap, Bot, Users, Plus } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Tabs, Button, Badge } from '../components/ui';
 import NSEMarketIntelligence from '../components/nse/NSEMarketIntelligence';
 import NSEJournal from '../components/nse/NSEJournal';
+import NSEListings from '../components/nse/NSEListings';
 import NSEPortfolioIntelligence from '../components/nse/NSEPortfolioIntelligence';
 import NSESignals from '../components/nse/NSESignals';
 import NSELearningHub from '../components/nse/NSELearningHub';
@@ -13,7 +14,8 @@ import SocialPostCard from '../components/social/SocialPostCard';
 import { useEntityList } from '../lib/hooks';
 
 const TABS = [
-  { value: 'intel', label: 'Intelligence', icon: Brain }, { value: 'journal', label: 'Journal', icon: BookOpenText },
+  { value: 'intel', label: 'Intelligence', icon: Brain }, { value: 'listings', label: 'Listings', icon: List },
+  { value: 'journal', label: 'Journal', icon: BookOpenText },
   { value: 'portfolio', label: 'Portfolio', icon: Briefcase }, { value: 'signals', label: 'Signals', icon: Zap },
   { value: 'academy', label: 'Academy', icon: GraduationCap }, { value: 'coach', label: 'Coach', icon: Bot }, { value: 'community', label: 'Community', icon: Users },
 ];
@@ -35,6 +37,7 @@ export default function NSEHub() {
       <Tabs data-tour="nse-tabs" value={tab} onChange={setTab} tabs={TABS} />
       <div key={tab} data-tour={`nse-tab-${tab}`} className="animate-fadeUp">
         {tab === 'intel' && <NSEMarketIntelligence />}
+        {tab === 'listings' && <NSEListings />}
         {tab === 'journal' && <NSEJournal onLog={() => setLogOpen(true)} />}
         {tab === 'portfolio' && <NSEPortfolioIntelligence />}
         {tab === 'signals' && <NSESignals />}
