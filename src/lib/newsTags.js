@@ -173,6 +173,104 @@ export function headlinesFor({ symbol, label, name } = {}, items = [], { max = 4
   return (directOnes.length >= 2 ? directOnes : scored).slice(0, max);
 }
 
+/*
+ * Which headlines are about each market in the briefing's mood (src/lib/marketMood.js), by its key.
+ * symbols / currencies: the tags that make a headline count. mention: the title names the market
+ * itself. own: the tags a headline may carry and still be only about this market (gold is priced in
+ * dollars, so a gold story often names the dollar too).
+ */
+const MOOD_NEWS = {
+  stocks: {
+    symbols: ['US500', 'NAS100', 'US30'], own: ['USD'],
+    mention: /s&p|nasdaq|\bdow\b|wall st(reet)?\b|\bu\.?s\.? (stocks|stock futures|equity futures|futures|equities|shares)\b|\bstocks\b|\bequities\b|\bstock futures\b/i,
+    // Other countries' stock markets.
+    not: new RegExp(`\\b(${[
+      'asia(n)?', 'europe(an)?', 'china', 'chinese', 'japan(ese)?', 'hong kong', 'india(n)?', 'korea(n)?', 'australia(n)?', 'uk', 'british',
+      'london', 'german(y)?', 'french', 'france', 'ital(y|ian)', 'spain', 'spanish', 'swiss', 'nordic', 'canada', 'canadian', 'brazil(ian)?',
+      'mexic(o|an)', 'latin america(n)?', 'indonesia(n)?', 'malaysia(n)?', 'thai(land)?', 'vietnam(ese)?', 'philippine(s)?', 'singapore',
+      'taiwan(ese)?', 'saudi', 'gulf', 'mideast', 'middle east', 'turk(ey|ish)', 'russia(n)?', 'israel(i)?', 'egypt(ian)?', 'africa(n)?',
+      'nigeria(n)?', 'kenya(n)?', 'nairobi', 'ftse', 'dax', 'cac', 'nikkei', 'topix', 'kospi', 'stoxx', 'hang seng', 'sensex', 'nifty',
+      'emerging[- ]market',
+    ].join('|')})\\b[^,:;]{0,20}\\b(stocks|shares|equities|markets?)\\b`, 'i'),
+  },
+  gold: { symbols: ['XAUUSD'], mention: /\bgold\b|bullion/i, own: ['USD'] },
+  // "USD/JPY" names the dollar and the yen at once, so it counts for both.
+  yen: { currencies: ['JPY'], mention: /\busd\s?\/?\s?jpy\b|\byen\b|\bjpy\b|bank of japan|\bboj\b/i, own: ['USDJPY', 'USD'] },
+  oil: { symbols: ['BRENT', 'WTI'], mention: /\boil\b|\bcrude\b|\bbrent\b|\bwti\b|\bopec\b/i, own: ['USD'] },
+  dollar: { currencies: ['USD'], mention: /\bdollar\b|\busd\b|\bdxy\b|greenback/i, own: [] },
+  crypto: { symbols: ['BTCUSD'], mention: /\bbitcoin\b|\bbtc\b/i, own: ['USD'] },
+};
+const MOOD_KEYS = Object.keys(MOOD_NEWS);
+const at = (re, s) => { const i = s.search(re); return i < 0 ? Infinity : i; };
+// Other countries' dollars, which the tagger would otherwise read as the US dollar.
+const OTHER_DOLLARS = /\b(canadian|australian|aussie|new zealand|nz|kiwi|singapore|hong kong|taiwan(ese)?)\s+dollars?\b/gi;
+const HOUR_MS = 3600_000;
+// The wire services and financial papers, shown ahead of other outlets' stories of the same standing.
+export const TOP_PUBLISHERS = ['Reuters', 'Bloomberg', 'WSJ', 'Financial Times', 'AP', 'CNBC'];
+const PER_SOURCE = 2;
+const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+
+/**
+ * The latest headlines about one mood market, best first. items: the general headlines; drivers: the
+ * publishers' stories the server searched for this market (server/news.js).
+ * A headline counts when it names the market, and names it before any other market of the mood
+ * ("Gold steadies as dollar slips" is about gold, not the dollar). Order: the last 12 hours before
+ * older ones (nothing over two days old); then those that name it early and are about it alone; then
+ * the big publishers; then the newest. At most two per publisher while others are left. Each keeps
+ * its own url and source, so it opens at its publisher.
+ */
+export function moodHeadlines(key, items = [], { drivers = [], max = 4, now = Date.now() } = {}) {
+  const m = MOOD_NEWS[key];
+  if (!m) return [];
+  const own = new Set([...(m.symbols || []), ...(m.currencies || []), ...m.own]);
+  const seen = new Set();
+  const out = [];
+  for (const h of [...drivers, ...items]) {
+    const t = Date.parse(h.publishedAt) || 0;
+    if (!h.url || now - t > 48 * HOUR_MS || seen.has(norm(h.title))) continue;
+    // Other countries' dollars are not the US dollar.
+    const title = (h.title || '').replace(OTHER_DOLLARS, '');
+    const pos = at(m.mention, title);
+    if (pos === Infinity || m.not?.test(title)) continue;
+    if (MOOD_KEYS.some((k) => k !== key && at(MOOD_NEWS[k].mention, title) < pos)) continue;
+    seen.add(norm(h.title));
+    const tags = tagHeadline(title);
+    const alone = [...tags.symbols, ...tags.currencies].every((x) => own.has(x));
+    const early = pos <= Math.max(12, title.length * 0.4);
+    out.push({ h, t, fresh: now - t < 12 * HOUR_MS, rank: early * 2 + alone, top: TOP_PUBLISHERS.includes(h.source) });
+  }
+  out.sort((a, b) => (b.fresh - a.fresh) || (b.rank - a.rank) || (b.top - a.top) || (b.t - a.t));
+  const per = {};
+  const picked = out.filter((x) => (per[x.h.source] = (per[x.h.source] || 0) + 1) <= PER_SOURCE).slice(0, max);
+  // Too few publishers to fill the list: top it up with the next best, whoever wrote them.
+  for (const x of out) { if (picked.length >= max) break; if (!picked.includes(x)) picked.push(x); }
+  return picked.sort((a, b) => out.indexOf(a) - out.indexOf(b)).map((x) => x.h);
+}
+
+/*
+ * Where to read more about each mood market: the latest stories from Reuters and from Bloomberg
+ * (a Google News search limited to their site, as neither offers a public feed) and live posts on X
+ * (its cashtags and the hashtags traders use, e.g. #OOTT for oil).
+ */
+const MORE = {
+  stocks: { q: '"S&P 500" OR Nasdaq OR "Wall Street"', x: '$SPX OR $SPY OR $QQQ OR $NDX' },
+  gold: { q: 'gold prices', x: '$XAUUSD OR $GLD OR #gold' },
+  yen: { q: 'yen', x: '$USDJPY OR #USDJPY OR #yen' },
+  oil: { q: 'oil prices', x: '#OOTT OR $CL_F OR #crudeoil OR #brent' },
+  dollar: { q: '"dollar index" OR "U.S. dollar"', x: '$DXY OR #DXY OR #USD' },
+  crypto: { q: 'bitcoin', x: '$BTC OR #bitcoin' },
+};
+export function moodMoreLinks(key) {
+  const m = MORE[key];
+  if (!m) return [];
+  const site = (s) => `https://news.google.com/search?q=${encodeURIComponent(`${m.q} site:${s} when:7d`)}&hl=en-US&gl=US&ceid=US:en`;
+  return [
+    { label: 'Reuters', url: site('reuters.com'), title: 'Latest Reuters stories (via Google News)' },
+    { label: 'Bloomberg', url: site('bloomberg.com'), title: 'Latest Bloomberg stories (via Google News)' },
+    { label: 'X', url: `https://x.com/search?q=${encodeURIComponent(m.x)}&f=live`, title: 'Live posts on X' },
+  ];
+}
+
 /**
  * Headlines ordered for one user: fresh news first, with a boost for news about what they watch
  * and trade, so general market news still shows. Adds `relevant: true` to the ones about them.
