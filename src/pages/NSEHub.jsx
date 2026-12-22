@@ -46,7 +46,7 @@ export default function NSEHub() {
         {tab === 'coach' && (
           <Card className="flex h-[640px] flex-col overflow-hidden">
             <CardHeader label="NSE specialist" title="Coach AI · Kenya" icon={Bot} iconTone="text-purple-400" actions={<Badge tone="emerald" dot="pulse">online</Badge>} />
-            <ChatInterface channel="nse" starter={['Best dividend stocks?', 'Analyse EQTY', 'How do I start on the NSE?', 'What are the fees?']} className="flex-1" />
+            <ChatInterface channel="nse" starter={['Best dividend stocks?', 'Analyse EQTY', 'How do I start on the NSE?', 'What are the fees?', 'How do elections affect the NSE?', 'Is there an NSE index fund?']} className="flex-1" />
           </Card>
         )}
         {tab === 'community' && (
