@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Sunrise, ChevronDown, AlertTriangle, ArrowRight, CalendarClock } from 'lucide-react';
+import { Sunrise, ChevronDown, AlertTriangle, ArrowRight, CalendarClock, ExternalLink } from 'lucide-react';
 import { Card, Badge, Button, Markdown, Skeleton } from '../ui';
-import { fetchBriefing, localBriefing } from '../../api/market';
+import { fetchBriefing, fetchNews, localBriefing } from '../../api/market';
 import { useTradeLog } from '../journal/TradeLogProvider';
 import { GLOBAL_MAP } from '../nse/nseData';
-import { cn } from '../../lib/utils';
+import { MOOD_MARKETS } from '../../lib/marketMood';
+import { moodHeadlines, moodMoreLinks } from '../../lib/newsTags';
+import { cn, timeAgo } from '../../lib/utils';
 
 /*
  * Home's "Today's briefing": the market mood (six markets that react to risk appetite, see
@@ -39,6 +41,9 @@ export default function BriefingCard({ className, rows, quotes, watched, simulat
   );
   const b = remote.data || fallback;
   const at = b?.asOf ? new Date(b.asOf) : null;
+  // The headlines behind each market's move. Same query as the Market news card, so one fetch serves both.
+  const newsOn = enabled && !simulated;
+  const news = useQuery({ queryKey: ['news'], queryFn: fetchNews, enabled: newsOn, staleTime: 60_000, refetchInterval: 3 * 60_000, retry: 1 });
 
   return (
     <Card data-tour="home-briefing" className={cn('overflow-hidden', className)}>
@@ -64,7 +69,7 @@ export default function BriefingCard({ className, rows, quotes, watched, simulat
           {b.mood ? (
             <div className="grid gap-6 p-4 sm:p-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8">
               <Mood mood={b.mood} />
-              <Drivers mood={b.mood} />
+              <Drivers mood={b.mood} news={newsOn ? news : null} />
             </div>
           ) : (
             <div className="p-4 sm:p-5">
@@ -125,40 +130,108 @@ function Mood({ mood }) {
 }
 
 /* --------------------------- What's driving it ---------------------------- */
-function Drivers({ mood }) {
+const ROW = 'grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_4.5rem_7rem_5rem]';
+
+/* news: the Market news query, or null when there is none (demo mode): then rows don't open. */
+function Drivers({ mood, news }) {
+  const [open, setOpen] = useState(null);
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-semibold text-slate-100">What&apos;s driving it</h3>
-        <span className="text-2xs text-slate-500">Bar = how big the move is for that market</span>
+        <span className="text-2xs text-slate-500">
+          Bar = how big the move is for that market{news ? ' · Tap one for its headlines' : ''}
+        </span>
       </div>
       <ul className="mt-2 divide-y divide-slate-800/70">
         {mood.signals.map((s) => {
           const up = (s.changePct ?? 0) >= 0;
           const width = `${Math.max(2, (Math.min(3, s.size) / 3) * 50)}%`;
-          return (
-            <li key={s.key} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_7rem_5rem]">
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-sm font-medium text-slate-100">
+          const isOpen = open === s.key;
+          const cells = (
+            <>
+              <span className="block min-w-0">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-slate-100">
                   {s.name}
                   {s.yours && <span className="rounded bg-primary px-1.5 py-px text-[9px] font-semibold tracking-wide text-primary-fg">YOURS</span>}
-                </p>
-                <p className="truncate text-2xs text-slate-500 sm:whitespace-normal" title={s.note}>
+                  {news && <ChevronDown className={cn('h-3.5 w-3.5 text-slate-500 transition', isOpen && 'rotate-180')} aria-hidden="true" />}
+                </span>
+                <span className="block truncate text-2xs text-slate-500 sm:whitespace-normal" title={s.note}>
                   {s.parts?.length > 1 ? s.parts.map((a) => `${a.label} ${pct(a.changePct)}`).join(' · ') : s.label} · {s.note}{s.delayed ? ' · delayed' : ''}
-                </p>
-              </div>
+                </span>
+              </span>
               <span className={cn('num text-right text-sm font-semibold', up ? 'text-emerald-400' : 'text-rose-400')}>{pct(s.changePct)}</span>
-              <div className="relative hidden h-2.5 sm:block" aria-hidden="true">
+              <span className="relative hidden h-2.5 sm:block" aria-hidden="true">
                 <span className="absolute -inset-y-1 left-1/2 w-px bg-slate-700" />
                 <span className={cn('absolute inset-y-0 rounded-sm', up ? 'bg-emerald-500' : 'bg-rose-500', s.reads === 'flat' && 'opacity-40')}
                   style={up ? { left: '50%', width } : { right: '50%', width }} />
-              </div>
+              </span>
               <span className={cn('justify-self-start whitespace-nowrap rounded-full px-2.5 py-0.5 text-2xs font-medium',
                 s.agrees ? 'bg-primary text-primary-fg' : 'border border-slate-700 text-slate-400')}>{READS[s.reads]}</span>
+            </>
+          );
+          return (
+            <li key={s.key}>
+              {news ? (
+                <button type="button" onClick={() => setOpen(isOpen ? null : s.key)} aria-expanded={isOpen} aria-controls={`driver-news-${s.key}`}
+                  className={cn(ROW, '-mx-2 w-[calc(100%+1rem)] rounded-lg px-2 transition hover:bg-slate-800/40')}>{cells}</button>
+              ) : <div className={ROW}>{cells}</div>}
+              {isOpen && <DriverNews id={`driver-news-${s.key}`} signal={s} news={news} />}
             </li>
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/* The latest headlines about one market, each opening the story on its publisher's own site. */
+function DriverNews({ id, signal, news }) {
+  const about = MOOD_MARKETS.find((m) => m.key === signal.key)?.short || signal.name;
+  const list = useMemo(() => moodHeadlines(signal.key, news.data?.items || [], { drivers: news.data?.drivers?.[signal.key] || [] }), [signal.key, news.data]);
+  const sources = news.data?.sources || [];
+  const more = moodMoreLinks(signal.key);
+  return (
+    <div id={id} className="mb-3 rounded-lg bg-slate-900 px-3 py-2.5">
+      <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Latest headlines about {about}</p>
+      {news.isLoading ? (
+        <div className="mt-2 space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
+      ) : news.isError && !news.data ? (
+        <p className="mt-1.5 text-xs text-rose-400">Could not load the news right now.</p>
+      ) : list.length === 0 ? (
+        <p className="mt-1.5 text-xs text-slate-500">
+          No headlines about {about} in the last two days{sources.length ? ` from ${sources.join(', ')}` : ''}.
+        </p>
+      ) : (
+        <ul className="mt-1 space-y-0.5">
+          {list.map((h) => (
+            <li key={h.id || h.url}>
+              <a href={h.url} target="_blank" rel="noopener noreferrer" className="group -mx-1.5 block rounded-md px-1.5 py-1.5 transition hover:bg-slate-800/60">
+                <span className="line-clamp-2 text-xs leading-snug text-slate-100">{h.title}</span>
+                <span className="mt-0.5 flex items-center gap-1.5 text-2xs text-slate-500">
+                  <b className="font-semibold text-slate-300">{h.source}</b>
+                  <span title={new Date(h.publishedAt).toLocaleString()}>{timeAgo(h.publishedAt)} ago</span>
+                  <ExternalLink className="h-3 w-3 text-slate-600 transition group-hover:text-slate-300" aria-hidden="true" />
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {more.length > 0 && (
+        <p className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2 text-2xs text-slate-500">
+          More on {about}:
+          {more.map((l) => (
+            <a key={l.label} href={l.url} target="_blank" rel="noopener noreferrer" title={l.title}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-700 px-2 py-0.5 font-medium text-slate-300 transition hover:border-slate-500 hover:text-slate-100">
+              {l.label}<ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+            </a>
+          ))}
+        </p>
+      )}
+      <p className="mt-1.5 text-[10px] leading-snug text-slate-500">
+        Each story opens at its publisher; some (Bloomberg, WSJ, FT) need a subscription. Matched by topic, so a headline is not always the cause of today&apos;s move.
+      </p>
     </div>
   );
 }

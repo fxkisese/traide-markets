@@ -29,10 +29,32 @@ export const RSS_FEEDS = [
   { url: 'https://www.forexlive.com/feed/news', source: 'ForexLive', hint: 'forex' },
   { url: 'https://www.fxstreet.com/rss/news', source: 'FXStreet', hint: 'forex' },
   { url: 'https://www.cnbc.com/id/20910258/device/rss/rss.html', source: 'CNBC', hint: null },
+  { url: 'https://feeds.bloomberg.com/markets/news.rss', source: 'Bloomberg', hint: null },
+  { url: 'https://feeds.marketwatch.com/marketwatch/marketpulse/', source: 'MarketWatch', hint: 'stocks' },
   { url: 'https://www.investing.com/rss/news_25.rss', source: 'Investing.com', hint: 'stocks' },
   { url: 'https://www.coindesk.com/arc/outboundfeeds/rss/', source: 'CoinDesk', hint: 'crypto' },
   { url: 'https://cointelegraph.com/rss', source: 'Cointelegraph', hint: 'crypto' },
 ];
+
+/*
+ * Today's briefing: for each market in the mood (src/lib/marketMood.js), the latest stories from the
+ * big financial publishers, found with a Google News search limited to their sites. Kept apart from
+ * the general headlines (they would crowd them out) and fetched every 15 minutes. Each story keeps
+ * its publisher's name; its link goes through Google News to the publisher's page.
+ */
+export const DRIVER_SITES = ['reuters.com', 'bloomberg.com', 'wsj.com', 'ft.com', 'apnews.com', 'cnbc.com'];
+export const DRIVER_FEEDS = [
+  { key: 'stocks', q: '("S&P 500" OR Nasdaq OR "Wall Street" OR "US stocks" OR "stock futures")' },
+  { key: 'gold', q: 'gold (price OR prices OR bullion OR futures)' },
+  { key: 'yen', q: '(yen OR "Bank of Japan")' },
+  { key: 'oil', q: '("oil prices" OR "oil futures" OR crude OR Brent OR OPEC)' },
+  { key: 'dollar', q: '("U.S. dollar" OR "US dollar" OR "dollar index" OR greenback OR "the dollar")' },
+  { key: 'crypto', q: '(bitcoin OR BTC)' },
+];
+export const googleNewsUrl = (q, sites = DRIVER_SITES, days = 2) =>
+  `https://news.google.com/rss/search?q=${encodeURIComponent(`${q} (${sites.map((s) => `site:${s}`).join(' OR ')}) when:${days}d`)}&hl=en-US&gl=US&ceid=US:en`;
+const DRIVER_EACH = 8;
+const DRIVERS_EVERY = 15 * 60_000;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -145,6 +167,13 @@ function parseDate(s, now) {
   return t;
 }
 
+// Publishers' names as an aggregator spells them, shortened to how they are known.
+const PUBLISHERS = { 'bloomberg.com': 'Bloomberg', 'financial times': 'Financial Times', wsj: 'WSJ', 'the wall street journal': 'WSJ', 'ap news': 'AP', 'cnbc.com': 'CNBC' };
+function publisherName(raw) {
+  const r = String(raw || '').trim();
+  return r ? { raw: r, name: PUBLISHERS[r.toLowerCase()] || r } : null;
+}
+
 /** Headlines from an RSS (or Atom) document. */
 export function parseFeed(xml, feed, now = Date.now()) {
   const out = [];
@@ -156,8 +185,11 @@ export function parseFeed(xml, feed, now = Date.now()) {
     if (!/^https?:\/\//i.test(link)) link = (block.match(/<link\b[^>]*href="([^"]+)"/i) || [])[1] || '';
     if (!/^https?:\/\//i.test(link)) { const g = tag('guid'); if (/^https?:\/\//i.test(g)) link = g; }
     const t = parseDate(tag('pubDate') || tag('dc:date') || tag('published') || tag('updated'), now);
-    if (!title || !/^https?:\/\//i.test(link) || t == null) continue;
-    out.push({ title: title.slice(0, 300), url: link.trim(), source: feed.source, publishedAt: new Date(t).toISOString(), hint: feed.hint, related: [] });
+    // An aggregator (Google News) names each story's own publisher, and adds " - Publisher" to the title.
+    const publisher = publisherName(tag('source'));
+    const clean = publisher ? title.replace(new RegExp(`\\s+[-–—|]\\s+${publisher.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '') : title;
+    if (!clean || !/^https?:\/\//i.test(link) || t == null) continue;
+    out.push({ title: clean.slice(0, 300), url: link.trim(), source: publisher?.name || feed.source, publishedAt: new Date(t).toISOString(), hint: feed.hint, related: [] });
   }
   return out;
 }
@@ -196,7 +228,7 @@ const normTitle = (t) => t.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+
 
 // ---- service -----------------------------------------------------------------
 
-export function createNews({ db, finnhubKey = null, fetchImpl = fetch, cachePrefix = '', feeds = RSS_FEEDS }) {
+export function createNews({ db, finnhubKey = null, fetchImpl = fetch, cachePrefix = '', feeds = RSS_FEEDS, driverFeeds = DRIVER_FEEDS }) {
   const store = createCache(db, cachePrefix);
   const mem = { cal: null, calAt: 0, news: null, newsAt: 0 };
   let calRun = null;
@@ -273,10 +305,34 @@ export function createNews({ db, finnhubKey = null, fetchImpl = fetch, cachePref
   }
 
   // -- news --
+  /* The briefing's per-market stories ({ [key]: headlines }). A market whose search fails or comes back
+     empty (Google may refuse for a while) keeps its last list. */
+  async function refreshDrivers(n, now) {
+    const accept = 'application/rss+xml, application/xml, text/xml';
+    const results = await Promise.allSettled(driverFeeds.map(async (f) => parseFeed(await getText(fetchImpl, googleNewsUrl(f.q), { accept }), { source: 'Google News', hint: null }, now)));
+    const drivers = { ...(n.drivers || {}) };
+    let ok = 0;
+    results.forEach((r, i) => {
+      const fresh = r.status === 'fulfilled' ? r.value.filter((it) => Date.parse(it.publishedAt) >= now - NEWS_MAX_AGE) : [];
+      if (!fresh.length) return;
+      ok += 1;
+      const seen = new Set();
+      drivers[driverFeeds[i].key] = fresh
+        .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+        .filter((it) => { const nt = normTitle(it.title); if (seen.has(nt)) return false; seen.add(nt); return true; })
+        .slice(0, DRIVER_EACH)
+        .map((it) => ({ id: hash(it.url), title: it.title, url: it.url, source: it.source, publishedAt: it.publishedAt, tags: tagHeadline(it.title) }));
+    });
+    if (!ok && driverFeeds.length) console.warn('[news] publisher searches for the briefing failed; keeping the last ones');
+    return { drivers, driversTriedAt: now, ...(ok ? { driversAt: now } : {}) };
+  }
+
   async function refreshNews(n) {
     const now = Date.now();
     const next = { ...n, triedAt: now };
-    const rss = await rssHeadlines(fetchImpl, feeds, now);
+    const driversDue = now - (n.driversTriedAt || 0) > DRIVERS_EVERY;
+    const [rss, drivers] = await Promise.all([rssHeadlines(fetchImpl, feeds, now), driversDue ? refreshDrivers(n, now) : null]);
+    if (drivers) Object.assign(next, drivers);
     let fresh = rss.items;
     const errors = [...rss.failed];
     let finnhubOk = false;
@@ -320,6 +376,8 @@ export function createNews({ db, finnhubKey = null, fetchImpl = fetch, cachePref
       refreshSeconds: 300,
       error: n.error || null,
       items: n.items || [],
+      // Stories older than two days are dropped here too, in case the searches have failed since.
+      drivers: Object.fromEntries(Object.entries(n.drivers || {}).map(([k, list]) => [k, list.filter((it) => Date.parse(it.publishedAt) >= Date.now() - NEWS_MAX_AGE)])),
     };
   }
 
