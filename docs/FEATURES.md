@@ -253,14 +253,26 @@ Not included in the guide (see "Left out" at the end): Share Code, Moderation, S
 
 ### 13. NSE Hub: Intelligence
 - **Where:** `/NSEHub` (the Intelligence tab, which is the default). The hub has seven tabs.
-- **What:** A summary of today's Nairobi market session, sector performance and Kenyan macro drivers.
-- **Why:** To understand the Kenyan market before choosing a stock.
-- **Steps:** Open NSE Hub and read the AI session summary, sector performance and macro drivers.
-- **Result:** An overview that keeps updating.
+- **What:** A summary of today's Nairobi market session, then **Investor intelligence** (what drives a return on the NSE), then sector performance and Kenyan macro drivers (including the election cycle).
+  - Four key reads: the best covered dividend yield, the shilling's 1-year move against the dollar, your round-trip trading cost and the days to Kenya's next general election. Each opens its lens.
+  - Lenses:
+    - **Dividends:** every tracked stock's yield at today's price, how many times earnings cover the payout, and a verdict (Covered, Watch, At risk, No dividend). High yields on thin or shrinking earnings are flagged as possible yield traps. Gross or after the 5% resident withholding tax.
+    - **Returns & FX:** each stock's 3-month, 6-month or 1-year return split into share price, dividends and the shilling, in KES and in USD, with the 2024 rebound as the worked example.
+    - **Your goal:** a ranked shortlist for income, growth or balanced investing, what to watch for each, and the three financial statements to read.
+    - **Costs:** consideration, charges, break-even sell price and odd-lot note for any order; the yearly cost of trading often against the dividend yield.
+    - **Risk & flows:** the election countdown and phase, the shilling's 3-month move, and how concentrated today's trading is.
+    - **Passive & diversify:** the ETFs and REITs listed on the NSE, whether any tracks the whole market, and how spread out your own NSE holdings are.
+    - **Getting started:** the four market bodies (NSE, broker, CDSC, CMA) and the steps to a first trade.
+- **Why:** To understand the Kenyan market, and where your return would come from, before choosing a stock.
+- **Steps:** Open NSE Hub and read the AI session summary. Tap a key read or a lens tab under Investor intelligence. Then read sector performance and macro drivers.
+- **Result:** An overview that keeps updating with prices.
 - **Beginner traps:**
-  - NSE, NASI, sector rotation.
+  - NSE, NASI, sector rotation, dividend cover, yield trap, odd lot.
+  - Dividend per share and earnings are the app's reference full-year figures, not a live feed; yield and P/E use today's price (the feed, else the exchange's snapshot close). Verify against company announcements.
+  - Returns & FX needs real daily closes; without them it says so instead of estimating.
+  - The 2024 figures, the typical 1.35–2% charges and the ~50% foreign share are reported figures, labelled as such.
   - The other tabs are separate features (14–17, 22, 21, 31).
-- **Tour notes:** Read-only. The AI brief `needs AI` or is generated automatically.
+- **Tour notes:** Read-only. The AI brief `needs AI` or is generated automatically. Investor intelligence is computed in the browser and needs no AI.
 
 ### 14. Log an NSE trade (with a trade score)
 - **Where:** NSE Hub → "Log NSE trade". Also from search, or Stock Analyzer → "Log trade".

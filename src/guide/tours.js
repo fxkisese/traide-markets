@@ -277,14 +277,15 @@ export const TOURS = [
   /* ---------------- Stage 3: Kenya and the NSE ---------------- */
   {
     id: 'nse-intel', stage: 3, title: 'NSE Hub: market intelligence', page: '/NSEHub?tab=intel', ai: true,
-    what: 'A summary of today’s Nairobi market, sector moves and Kenyan economic drivers.',
-    why: 'Understand the Kenyan market before you pick a stock.',
-    how: ['Open NSE Hub.', 'Read the session summary, sector performance and macro drivers.'],
+    what: 'A summary of today’s Nairobi market, what drives a return on the NSE, sector moves and Kenyan economic drivers.',
+    why: 'Understand the Kenyan market, and where your return would come from, before you pick a stock.',
+    how: ['Open NSE Hub.', 'Read the session summary.', 'Open the Investor intelligence lenses: dividends, returns and the shilling, your goal, costs, risk, passive options.', 'Read sector performance and macro drivers.'],
     tips: ['The other tabs (Journal, Portfolio, Signals, Academy, Coach, Community) each have their own tour.'],
     mistakes: ['NASI is the index of all Nairobi shares; NSE20 tracks 20 large companies.'],
     steps: [
       { target: 'nse-tabs', title: 'NSE Hub', body: 'Everything for the Nairobi Securities Exchange (NSE) sits in these eight tabs.' },
       { target: 'nse-intel-brief', title: 'Session summary', body: 'A plain-language summary of today’s Nairobi session.' },
+      { target: 'nse-investor-intel', title: 'Investor intelligence', body: 'Where an NSE return comes from: share price, dividends and, if you count in dollars, the shilling. Check whether a dividend is **covered** by earnings, what trading costs, how close the election is, and which funds are listed. Tap a tile to open its lens.' },
       { target: 'nse-sectors', title: 'Sectors', body: 'Which industries are rising or falling. Money moving between sectors is called **rotation**.' },
     ],
   },

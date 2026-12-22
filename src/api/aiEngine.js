@@ -7,6 +7,10 @@
  */
 import { priceStore, generateHistory, hasRealHistory } from '../components/market/priceEngine';
 import { NSE_STOCKS, STOCK_MAP, SECTORS, DEFAULT_FEE_RATE } from '../components/nse/nseData';
+import {
+  electionCycle, dividendProfile, passiveOptions, nsePrice, isSuspended, changeOver, kesMoveVsUsd, compound, tradeCost,
+  FOREIGN_SHARE, BROKERAGE_BAND, BOARD_LOT, RECAP_2024,
+} from '../components/nse/nseKnowledge';
 import { INSTRUMENTS, OVERVIEW_SYMBOLS } from '../lib/instruments';
 import { normalizeTrades, summarize } from '../lib/journalStats';
 import { rsi, sma, atr } from '../lib/indicators';
@@ -146,27 +150,35 @@ export function globalMarketBrief() {
 export function marketIntel() {
   const quotes = priceStore.getQuotes();
   const idx = priceStore.getIndices();
-  const nse = NSE_STOCKS.map((s) => quotes[s.ticker]);
+  const sim = priceStore.isSimulated;
+  const usable = (q) => q && Number.isFinite(q.changePct) && (sim || (q.real && !q.unavailable));
+  // Only stocks with a real price (or demo data); a stock the feed has no price for is left out, not guessed.
+  const nse = NSE_STOCKS.map((s) => quotes[s.ticker]).filter(usable);
   const adv = nse.filter((q) => q.changePct > 0.01).length;
   const dec = nse.filter((q) => q.changePct < -0.01).length;
-  const breadth = (adv - dec) / nse.length;
+  const breadth = nse.length ? (adv - dec) / nse.length : 0;
   const sectors = SECTORS.map((sec) => {
     const qs = nse.filter((q) => q.sector === sec);
     return { sector: sec, change: avg(qs, (q) => q.changePct), count: qs.length };
-  }).sort((a, b) => b.change - a.change);
-  const usdkes = quotes.USDKES;
+  }).filter((s) => s.count).sort((a, b) => b.change - a.change);
+  const usdkes = usable(quotes.USDKES) ? quotes.USDKES : null;
   const sentimentScore = Math.round(clamp(50 + breadth * 40 + (idx.NASI?.changePct ?? 0) * 12, 5, 95));
   const sentiment = sentimentScore >= 62 ? 'Bullish' : sentimentScore <= 38 ? 'Bearish' : 'Neutral';
   const leaders = [...nse].sort((a, b) => b.changePct - a.changePct);
+  const election = electionCycle();
+  const fx = usdkes ? `The shilling is trading at ${usdkes.price.toFixed(2)} per USD.` : '';
   return {
     sentiment, sentimentScore, advancers: adv, decliners: dec, unchanged: nse.length - adv - dec,
-    sectors, leaders: leaders.slice(0, 5), laggards: leaders.slice(-5).reverse(),
-    summary: `${sentiment} tone on the NSE: ${adv} advancers vs ${dec} decliners. ${sectors[0].sector} leads (${fmtPct(sectors[0].change)}), ${sectors.at(-1).sector} lags (${fmtPct(sectors.at(-1).change)}). The shilling is trading at ${usdkes.price.toFixed(2)} per USD.`,
+    sectors, leaders: leaders.slice(0, 5), laggards: leaders.length > 5 ? leaders.slice(-5).reverse() : [],
+    summary: nse.length
+      ? `${sentiment} tone on the NSE: ${adv} advancers vs ${dec} decliners among the ${nse.length} tracked stocks. ${sectors[0].sector} leads (${fmtPct(sectors[0].change)}), ${sectors.at(-1).sector} lags (${fmtPct(sectors.at(-1).change)}). ${fx}`.trim()
+      : `NSE prices have not loaded yet, so there is no session read to give. ${fx}`.trim(),
     macro: [
       { factor: 'CBK monetary policy', impact: 'high', bias: 'watch', note: 'Rate moves feed straight into bank margins (EQTY, KCB, COOP) and T-bill yields, which compete with equities for capital.' },
-      { factor: 'USD/KES stability', impact: 'high', bias: usdkes.changePct > 0.15 ? 'negative' : 'positive', note: `Simulated rate ${usdkes.price.toFixed(2)}. A stable shilling supports foreign inflows. Depreciation hurts importers and KPLC's FX-denominated debt.` },
+      { factor: 'USD/KES stability', impact: 'high', bias: !usdkes ? 'watch' : usdkes.changePct > 0.15 ? 'negative' : 'positive', note: `${usdkes ? `USD/KES ${usdkes.price.toFixed(2)} (${fmtPct(usdkes.changePct)} today). ` : 'USD/KES is not available right now. '}A stable shilling supports foreign inflows and adds to returns counted in dollars. Depreciation hurts importers and KPLC's FX-denominated debt.` },
+      { factor: 'Election cycle', impact: election.phase.level === 'high' ? 'high' : 'medium', bias: election.phase.level === 'normal' ? 'positive' : election.phase.level === 'high' ? 'negative' : 'watch', note: `${election.phase.label}: the general election is ${election.daysTo} days away. ${election.phase.note}` },
       { factor: 'Government T-bill yields', impact: 'medium', bias: 'watch', note: 'High risk-free yields raise the bar for equity returns, especially for dividend stocks.' },
-      { factor: 'Foreign investor flows', impact: 'high', bias: breadth > 0 ? 'positive' : 'negative', note: 'Foreign participation drives large-cap liquidity (SCOM, EQTY, EABL). Net flows often lead NASI direction.' },
+      { factor: 'Foreign investor flows', impact: 'high', bias: breadth > 0 ? 'positive' : 'negative', note: `Foreign investors are about ${Math.round(FOREIGN_SHARE * 100)}% of the market (reported) and drive large-cap liquidity (SCOM, EQTY, EABL). Net flows often lead NASI direction.` },
       { factor: 'Global oil prices', impact: 'medium', bias: (quotes.BRENT?.changePct ?? 0) > 0 ? 'negative' : 'positive', note: 'Higher crude raises the import bill and inflation. It matters for TOTL, KQ and pass-through energy costs.' },
       { factor: 'Dividend season', impact: 'medium', bias: 'positive', note: 'Book-closure dates create predictable demand in high-yield names (SCBK, BAT, ABSA, SBIC).' },
     ],
@@ -272,9 +284,29 @@ function nseTradeStats(trades) {
   return { closed, wins, net: sum(closed, (t) => t.pnl_kes), wr: closed.length ? (wins.length / closed.length) * 100 : 0, emo, open: trades.filter((t) => t.status !== 'closed') };
 }
 
+/**
+ * Company names the coach recognises besides the ticker. Whole phrases only: a first word such as
+ * "Kenya", "Equity", "Total", "East" or "Nation" alone would catch ordinary questions ("total return").
+ */
+const NAME_ALIASES = {
+  SCOM: ['safaricom'], EQTY: ['equity bank', 'equity group'], KCB: ['kcb group'], EABL: ['east african breweries', 'breweries'],
+  ABSA: ['absa bank'], COOP: ['co-op bank', 'coop bank', 'co-operative bank', 'cooperative bank'], NCBA: ['ncba group'],
+  SCBK: ['standard chartered', 'stanchart'], SBIC: ['stanbic'], DTK: ['diamond trust', 'dtb'], BAT: ['british american tobacco', 'bat kenya'],
+  KEGN: ['kengen'], KPLC: ['kenya power'], TOTL: ['totalenergies', 'total kenya'], BAMB: ['bamburi'], JUB: ['jubilee'],
+  BRIT: ['britam'], CTUM: ['centum'], KQ: ['kenya airways'], NMG: ['nation media'], KNRE: ['kenya re', 'kenyare', 'kenya reinsurance'], CRWN: ['crown paints'],
+};
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const findStock = (m) => NSE_STOCKS.find((s) => [s.ticker.toLowerCase(), ...(NAME_ALIASES[s.ticker] || [])].some((a) => new RegExp(`\\b${esc(a)}\\b`).test(m)));
+
+/** Dividend profiles of the tracked, listed stocks at today's prices (feed, else the exchange's snapshot). */
+function liveDividendProfiles() {
+  return NSE_STOCKS.filter((s) => !isSuspended(s.ticker))
+    .map((s) => dividendProfile(s, nsePrice(s.ticker, priceStore.getQuote(s.ticker), priceStore.isSimulated)?.price));
+}
+
 function coach({ prompt = '', trades = [], genericTrades = [], user = {} }) {
   const m = prompt.toLowerCase();
-  const tickerHit = NSE_STOCKS.find((s) => new RegExp(`\\b${s.ticker.toLowerCase()}\\b`).test(m) || m.includes(s.name.toLowerCase().split(' ')[0]) && s.name.split(' ')[0].length > 3);
+  const tickerHit = findStock(m);
   const st = nseTradeStats(trades);
   const balance = user.account_balance_kes ?? 250000;
   const riskPct = user.max_risk_per_trade ?? 2;
@@ -287,22 +319,66 @@ function coach({ prompt = '', trades = [], genericTrades = [], user = {} }) {
     const riskKes = (balance * riskPct) / 100;
     const stop = t.price - 1.5 * t.atr;
     const qty = Math.floor(riskKes / (t.price - stop));
+    const dv = dividendProfile(tickerHit, t.price);
+    const dvLine = dv.dps
+      ? `${dv.yield.toFixed(1)}% yield at today's price. ${dv.reasons.join(' ')}${dv.trap ? ' Possible yield trap.' : ''}`
+      : dv.reasons[0];
     return {
-      response: `**${tickerHit.name} (${tickerHit.ticker})**, trading at KES ${t.price.toFixed(2)} (${fmtPct(t.quote.changePct)} today).\n\n**Technical picture**\n- Trend: ${t.trend}. Price vs 50-day average KES ${t.sma50.toFixed(2)}\n- RSI(14): ${t.rsi.toFixed(0)}, ${t.rsi > 70 ? 'overbought, so avoid chasing' : t.rsi < 30 ? 'oversold, so watch for a base' : 'neutral'}\n- 52-week range: KES ${t.lo52.toFixed(2)} – ${t.hi52.toFixed(2)}\n\n**Fundamentals**\n- P/E ${tickerHit.pe ?? 'n/a'}× (sector ${sc.sectorPE.toFixed(1)}×) · Dividend yield ${tickerHit.dy}% · ROE ${tickerHit.roe}%\n- Composite score: **${sc.overall}/100 (${sc.verdict})**\n\n**If you take a position** (risking ${riskPct}% = KES ${fmtKES(riskKes, { dp: 0 })}):\n- Stop near KES ${stop.toFixed(2)} (1.5× ATR) → about **${qty.toLocaleString()} shares**\n- Est. round-trip costs ≈ KES ${fmtKES(qty * t.price * DEFAULT_FEE_RATE * 2, { dp: 0 })}\n\n${tone}This is education, not investment advice. Confirm the plan against your own checklist.`,
+      response: `**${tickerHit.name} (${tickerHit.ticker})**, trading at KES ${t.price.toFixed(2)} (${fmtPct(t.quote.changePct)} today).\n\n**Technical picture**\n- Trend: ${t.trend}. Price vs 50-day average KES ${t.sma50.toFixed(2)}\n- RSI(14): ${t.rsi.toFixed(0)}, ${t.rsi > 70 ? 'overbought, so avoid chasing' : t.rsi < 30 ? 'oversold, so watch for a base' : 'neutral'}\n- 52-week range: KES ${t.lo52.toFixed(2)} – ${t.hi52.toFixed(2)}\n\n**Fundamentals**\n- P/E ${tickerHit.pe ?? 'n/a'}× (sector ${sc.sectorPE.toFixed(1)}×) · ROE ${tickerHit.roe}%\n- Dividend: ${dvLine}\n- Composite score: **${sc.overall}/100 (${sc.verdict})**\n\n**If you take a position** (risking ${riskPct}% = KES ${fmtKES(riskKes, { dp: 0 })}):\n- Stop near KES ${stop.toFixed(2)} (1.5× ATR) → about **${qty.toLocaleString()} shares**\n- Est. round-trip costs ≈ KES ${fmtKES(qty * t.price * DEFAULT_FEE_RATE * 2, { dp: 0 })}\n\n${tone}This is education, not investment advice. Confirm the plan against your own checklist.`,
       suggestions: [`Compare ${tickerHit.ticker} with its sector peers`, `What could go wrong with ${tickerHit.ticker}?`, 'Size a position for me'],
     };
   }
   if (/fee|cost|charge|commission|levy/.test(m)) {
+    const rate = Number(user.fee_rate) > 0 ? Number(user.fee_rate) : DEFAULT_FEE_RATE;
+    const rt = tradeCost({ price: 100, shares: 100, rate }).roundTrip;
+    const [lo, hi] = BROKERAGE_BAND;
     return {
-      response: `**NSE trading costs (estimate)**\n\nEvery buy and every sell carries brokerage commission plus statutory levies (NSE, CMA, CDSC and the investor compensation fund). TRAIDE uses an all-in estimate of **${(DEFAULT_FEE_RATE * 100).toFixed(2)}% per side**. Check your broker's exact schedule and set it in Profile.\n\n**What that means**\n- Round trip ≈ ${(DEFAULT_FEE_RATE * 200).toFixed(1)}%, so a stock must rise about that much before you break even\n- On a KES 10,000 buy: ~KES ${fmtKES(10000 * DEFAULT_FEE_RATE, { dp: 0 })} in, ~KES ${fmtKES(10000 * DEFAULT_FEE_RATE, { dp: 0 })} out\n- Small, frequent trades are the fastest way to bleed an account on the NSE\n\n**Rule of thumb:** only take swing trades where your target is at least 3× the round-trip cost.`,
+      response: `**NSE trading costs (estimate)**\n\nEvery buy and every sell carries brokerage commission plus statutory levies (NSE, CMA, CDSC and the investor compensation fund). Typical charges run about **${(lo * 100).toFixed(2)}% to ${(hi * 100).toFixed(0)}%** of a trade's value. TRAIDE uses **${(rate * 100).toFixed(2)}% per side**${user.fee_rate ? ' (your Profile setting)' : ''}. Check your broker's exact schedule and set it in Profile.\n\n**What that means**\n- Round trip ≈ ${rt.toFixed(1)}%, so a stock must rise about that much before you break even\n- On a KES 10,000 buy: ~KES ${fmtKES(10000 * rate, { dp: 0 })} in, ~KES ${fmtKES(10000 * rate, { dp: 0 })} out\n- ${BOARD_LOT} shares at KES 18 = KES 1,800, plus ~KES ${fmtKES(1800 * rate, { dp: 0 })} in charges\n- Small, frequent trades are the fastest way to bleed an account on the NSE: selling and buying back every month costs about ${(rt * 12).toFixed(0)}% a year\n\n**Rule of thumb:** only take swing trades where your target is at least 3× the round-trip cost. NSE Hub → Intelligence → Costs works this out for any stock.`,
       suggestions: ['How do I choose a broker?', 'Best dividend stocks right now', 'How much should I invest per trade?'],
     };
   }
-  if (/dividend|yield|income|passive/.test(m)) {
-    const top = [...NSE_STOCKS].filter((s) => s.dy > 0).sort((a, b) => b.dy - a.dy).slice(0, 6);
+  if (/\b2024\b|how did the nse do/.test(m)) {
+    const r = RECAP_2024;
     return {
-      response: `**Highest-yielding names in the TRAIDE universe** (reference data, verify against the latest company announcements):\n\n${top.map((s) => `- **${s.ticker}** (${s.name}): ${s.dy}% yield, P/E ${s.pe ?? 'n/a'}×`).join('\n')}\n\n**How to play dividends on the NSE**\n- Know the **book-closure date**. You must be on the register before it to qualify.\n- Prices often drift up ahead of book closure and gap down after. Buying late can mean paying for the dividend you receive.\n- Dividends are subject to withholding tax, so factor the net yield into your maths.\n- A high yield on a falling share price can be a warning sign. Check payout sustainability (earnings cover).`,
-      suggestions: ['Explain book closure', 'Is SCBK a good dividend stock?', 'Build me a dividend watchlist'],
+      response: `**The NSE's 2024 rebound** (reported figures)\n\nAfter a difficult 2023, the NSE returned about **${r.usdTotalReturn}% in US-dollar terms** in 2024, among the strongest in sub-Saharan Africa.\n\n- **Share prices:** NASI rose about ${r.nasi}% in shillings\n- **The shilling:** gained about ${r.kesVsUsd}% against the dollar, which added to every dollar-based return. ${r.nasi}% and ${r.kesVsUsd}% compound to about ${compound(r.nasi, r.kesVsUsd).toFixed(0)}% (the inputs are rounded)\n- **Leaders:** ${r.leaders.map(([t, n]) => `${n} (${t})`).join(', ')}\n- **Dividends:** ${r.special.name} paid a special dividend of KES ${r.special.dps} a share, a one-off\n\n**Lessons**\n- Separate the share-price gain from the currency gain: the currency part can reverse on its own.\n- One strong year does not make a trend. NSE prices move in cycles, so keep checking what you own.\n- Never count a special dividend as yearly income.`,
+      suggestions: ['How does USD/KES affect stocks?', 'Best dividend stocks?', 'How do elections affect the NSE?'],
+    };
+  }
+  if (/\betfs?\b|index fund|passive invest|passive option|diversif|offshore|overseas|how many (stocks|shares|companies|names)/.test(m)) {
+    const p = passiveOptions();
+    return {
+      response: `**Passive investing and diversification on the NSE**\n\nBig markets offer many index funds and ETFs; Kenya has few local ones. The exchange lists ${p.etfs.length} ETF${p.etfs.length === 1 ? '' : 's'}:\n\n${p.etfs.map((r) => `- **${r.ticker}** (${r.name}): ${r.exposure}`).join('\n')}\n\n${p.broadLocal.length ? '' : 'None of them tracks the whole Kenyan market (NASI, NSE 20 or NSE 25), so owning "the market" means building it yourself. A rule of thumb: 8 or more stocks across at least 4 sectors, none above 25% of the total.\n\n'}There ${p.reits.length === 1 ? 'is' : 'are'} also ${p.reits.length} REIT${p.reits.length === 1 ? '' : 's'} for property exposure.\n\n**Going offshore:** overseas stocks and ETFs are a separate route to diversification. Understand the product, the currency you will hold and every charge before you buy.\n\nNSE Hub → Intelligence → Passive & diversify checks how spread out your own holdings are.`,
+      suggestions: ['Best dividend stocks?', 'How do elections affect the NSE?', 'What are the fees?'],
+    };
+  }
+  if (/election|politic|\bvot(e|es|ing)\b|foreign (investor|flow|money)/.test(m)) {
+    const e = electionCycle();
+    const date = e.next.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    return {
+      response: `**Elections and the NSE**\n\nKenya's next general election is on **${date}**, ${e.daysTo} days away. Phase: **${e.phase.label}**.\n\nForeign investors are about ${Math.round(FOREIGN_SHARE * 100)}% of the market (reported). Election uncertainty can make them delay buying or sell, so it changes more than the mood: it changes demand for shares and how easily you can trade.\n\n**Right now:** ${e.phase.note}\n\n**A process for this phase**\n- Size each position so you could still sell it if trading dries up\n- Use limit orders; thin order books fill market orders at poor prices\n- Write down which outcome would change your view of each holding, before the news arrives\n- Watch the shilling and foreign buying and selling each week\n\nThe date is fixed by the Constitution (the second Tuesday of August every fifth year), but a court petition or a repeat poll can stretch the uncertainty, as in 2017.`,
+      suggestions: ['How does USD/KES affect stocks?', 'Is there an NSE index fund?', 'Best dividend stocks?'],
+    };
+  }
+  if (/usd\/?kes|kes\/?usd|shilling|(dollar|usd|currency|exchange rate).*(nse|nairobi|kenya)|(nse|nairobi|kenya).*(dollar|usd|currency|exchange rate)/.test(m)) {
+    const sim = priceStore.isSimulated;
+    const fxq = priceStore.getQuote('USDKES');
+    const rate = fxq && (sim || (fxq.real && !fxq.unavailable)) ? fxq.price : null;
+    const y = changeOver(sim || hasRealHistory('USDKES') ? generateHistory('USDKES', 400) : null, 365, rate);
+    const move = y ? kesMoveVsUsd(y.from, y.to) : null;
+    const r = RECAP_2024;
+    return {
+      response: `**How the shilling affects NSE returns**\n\nIf you count your money in dollars, an NSE return has three parts: the share price, dividends and the shilling. They compound:\n\n**Return in USD = (1 + return in KES) × (1 + the shilling's move against the dollar) − 1**\n\n**2024 (reported):** NASI rose about ${r.nasi}% in shillings and the shilling gained about ${r.kesVsUsd}% against the dollar. Compounded that is about ${compound(r.nasi, r.kesVsUsd).toFixed(0)}%, close to the reported ${r.usdTotalReturn}% total return in dollar terms.\n\n**Now:** ${rate ? `USD/KES ${rate.toFixed(2)}` : 'USD/KES is not available right now'}${move != null ? `. Over the past year the shilling has ${move >= 0 ? 'gained' : 'lost'} ${Math.abs(move).toFixed(1)}% against the dollar, which ${move >= 0 ? 'adds to' : 'takes off'} returns counted in dollars.` : '.'}\n\n**Why it matters:** foreign investors (about ${Math.round(FOREIGN_SHARE * 100)}% of the market, reported) watch the shilling closely. A steady or stronger shilling supports their buying; a weaker one cuts their returns. Judge a company on its shilling return first, then treat the currency as a separate bet that can reverse.\n\nNSE Hub → Intelligence → Returns & FX splits each stock's return by source.`,
+      suggestions: ['How do elections affect the NSE?', 'Best dividend stocks?', "What's happening on the NSE?"],
+    };
+  }
+  if (/dividend|yield|income/.test(m)) {
+    const profs = liveDividendProfiles();
+    const covered = profs.filter((p) => p.verdict === 'sustainable').sort((a, b) => b.yield - a.yield).slice(0, 6);
+    const traps = profs.filter((p) => p.trap);
+    const { special } = RECAP_2024;
+    return {
+      response: `**Covered dividend payers in the TRAIDE universe** (yield at today's price on reference payouts; verify against the latest company announcements):\n\n${covered.map((p) => `- **${p.ticker}** (${p.name}): ${p.yield.toFixed(1)}% yield, covered ${p.cover.toFixed(1)}× by earnings, P/E ${p.pe ? `${p.pe.toFixed(1)}×` : 'n/a'}`).join('\n')}\n\n${traps.length ? `**Possible yield traps:** ${traps.map((p) => `${p.ticker} (${p.yield.toFixed(1)}%, cover ${p.cover ? `${p.cover.toFixed(1)}×` : 'none'})`).join(', ')}. A high yield on thin or shrinking earnings is often a cut waiting to happen.\n\n` : ''}**How to play dividends on the NSE**\n- Dividends are never guaranteed. Each company sets its own policy, and some keep profits to reinvest. Check that earnings **cover** the payout.\n- Know the **book-closure date**. You must be on the register before it to qualify.\n- Prices often drift up ahead of book closure and gap down after. Buying late can mean paying for the dividend you receive.\n- Special dividends are one-offs (e.g. ${special.name}'s KES ${special.dps} special in 2024, reported). Never count them as a yearly yield.\n- Kenyan residents pay 5% withholding tax on listed dividends, so use the net yield in your maths.`,
+      suggestions: ['Explain book closure', 'Is SCBK a good dividend stock?', 'How does USD/KES affect stocks?'],
     };
   }
   if (/size|position|how much|risk per|allocate/.test(m)) {
@@ -314,7 +390,7 @@ function coach({ prompt = '', trades = [], genericTrades = [], user = {} }) {
   }
   if (/start|beginner|begin|cds|open an account|new to|how do i buy/.test(m)) {
     return {
-      response: `**Getting started on the NSE**\n\n1. **Open a CDS account** through a CMA-licensed stockbroker or investment bank. Many now offer mobile onboarding. You'll need your ID/passport and KRA PIN.\n2. **Fund your account** (M-Pesa or bank transfer, depending on the broker).\n3. **Place orders** during market hours (Mon–Fri, 09:00–15:00 EAT). Use limit orders. Mid-cap liquidity can be thin.\n4. **Settlement** of equity trades is T+3. Shares and cash move three business days after the trade.\n5. **Journal every trade here** with your reasoning, so the coach can spot patterns.\n\n**First 90 days plan:** start with 2–3 large, liquid names (e.g. SCOM, EQTY, KCB), keep each position small, and focus on process over profit.`,
+      response: `**Getting started on the NSE**\n\nYou buy shares through a stockbroker, never directly from the company. Four bodies make the market work: the **NSE** (the marketplace), your **stockbroker** (executes your orders), the **CDSC** (records who owns which shares) and the **CMA** (the regulator).\n\n1. **Choose a CMA-licensed stockbroker** and **open a CDS account**, usually in the broker's app or online portal. You'll need your ID/passport and KRA PIN.\n2. **Fund your account** (M-Pesa or bank transfer, depending on the broker).\n3. **Place orders** during market hours (Mon–Fri, 09:00–15:00 EAT). The traditional minimum was ${BOARD_LOT} shares; smaller odd-lot orders are now possible. ${BOARD_LOT} shares at KES 18 is KES 1,800 before charges of roughly ${(BROKERAGE_BAND[0] * 100).toFixed(2)}–${(BROKERAGE_BAND[1] * 100).toFixed(0)}%. Use limit orders. Mid-cap liquidity can be thin.\n4. **Settlement** of equity trades is T+3. Shares and cash move three business days after the trade.\n5. **Journal every trade here** with your reasoning, so the coach can spot patterns.\n\n**Two ways to earn:** a rising share price (capital appreciation) and dividends, which depend on each company's profit and policy. NSE prices move in cycles, so keep reading the results of what you own rather than buying and forgetting.\n\n**First 90 days plan:** start with 2–3 large, liquid names (e.g. SCOM, EQTY, KCB), keep each position small, and focus on process over profit.`,
       suggestions: ['What are the trading costs?', 'Explain limit vs market orders', 'Teach me to read a stock'],
     };
   }
@@ -364,7 +440,7 @@ function coach({ prompt = '', trades = [], genericTrades = [], user = {} }) {
     };
   }
   return {
-    response: `${tone}I'm your trading coach. I can help you with:\n\n- **Market context**: "What's happening in the market today?"\n- **Setups**: "Any buy signals today?" across indices, stocks, FX, commodities and crypto\n- **Review your trading**: "How am I doing?"\n- **Risk & sizing**: "How much should I risk?"\n- **Psychology**: "I keep FOMO-buying"\n- **Nairobi stocks**: "Analyse SCOM", "What are the NSE fees?"\n\nI answer from your journal and the app's live market feed.`,
+    response: `${tone}I'm your trading coach. I can help you with:\n\n- **Market context**: "What's happening in the market today?"\n- **Setups**: "Any buy signals today?" across indices, stocks, FX, commodities and crypto\n- **Review your trading**: "How am I doing?"\n- **Risk & sizing**: "How much should I risk?"\n- **Psychology**: "I keep FOMO-buying"\n- **Nairobi stocks**: "Analyse SCOM", "What are the NSE fees?", "How do elections affect the NSE?", "Is there an NSE index fund?"\n\nI answer from your journal and the app's live market feed.`,
     suggestions: ['How am I doing?', "What's happening in the market today?", 'Any buy signals today?', 'I keep FOMO buying'],
   };
 }
