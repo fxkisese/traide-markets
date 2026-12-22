@@ -34,21 +34,41 @@ const FEED_LABEL = { live: 'live', delayed: 'delayed', close: 'close', simulated
 const fmt = (n, dp = 2) => n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const snapDate = new Date(`${SNAPSHOT_DATE}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** All 74 NSE listings, in the exchange's own table layout. Feed prices where the app has them, the NSE snapshot otherwise. */
-export default function NSEListings() {
+/**
+ * The 74 listings with the price feed laid over the snapshot, plus market breadth.
+ * The board and the Terminal's breadth and turnover cards all read from this, so they agree.
+ */
+export function useNSEBoard() {
   const quotes = useLivePrices();
+  return useMemo(() => {
+    const rows = NSE_LISTINGS.map((r) => {
+      const live = STOCK_MAP[r.ticker] && quotes[r.ticker];
+      if (!live || live.unavailable || live.price == null) return { ...r, feed: null };
+      return {
+        ...r, price: live.price, change: live.change, changePct: live.changePct,
+        volume: live.volume || r.volume, feed: live.status || 'close', dir: live.dir, tracked: true,
+      };
+    });
+    const traded = rows.filter((r) => r.change != null);
+    return {
+      rows,
+      adv: traded.filter((r) => r.change > 0).length,
+      dec: traded.filter((r) => r.change < 0).length,
+      turnover: rows.reduce((a, r) => a + (r.volume || 0) * r.price, 0),
+      onFeed: rows.filter((r) => r.feed).length,
+    };
+  }, [quotes]);
+}
+
+/**
+ * All 74 NSE listings, in the exchange's own table layout. Feed prices where the app has them, the NSE snapshot otherwise.
+ * With onSelect (the Terminal board), a row on the price feed selects that stock instead of opening the Stock Analyzer.
+ */
+export default function NSEListings({ selected, onSelect }) {
+  const { rows, adv, dec, onFeed } = useNSEBoard();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState({ key: 'ticker', dir: 1 });
-
-  const rows = useMemo(() => NSE_LISTINGS.map((r) => {
-    const live = STOCK_MAP[r.ticker] && quotes[r.ticker];
-    if (!live || live.unavailable || live.price == null) return { ...r, feed: null };
-    return {
-      ...r, price: live.price, change: live.change, changePct: live.changePct,
-      volume: live.volume || r.volume, feed: live.status || 'close', dir: live.dir, tracked: true,
-    };
-  }), [quotes]);
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -63,10 +83,6 @@ export default function NSEListings() {
     });
   }, [rows, q, filter, sort]);
 
-  const onFeed = rows.filter((r) => r.feed).length;
-  const traded = rows.filter((r) => r.change != null);
-  const adv = traded.filter((r) => r.change > 0).length;
-  const dec = traded.filter((r) => r.change < 0).length;
   const toggle = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: key === 'ticker' || key === 'name' ? 1 : -1 }));
 
   return (
@@ -87,9 +103,9 @@ export default function NSEListings() {
         </div>
       </div>
 
-      <div className="overflow-x-auto border-t border-slate-800">
+      <div className={cn('overflow-x-auto border-t border-slate-800', onSelect && 'max-h-[560px] overflow-y-auto')}>
         <table className="w-full min-w-[620px] text-[13px]">
-          <thead>
+          <thead className={cn(onSelect && 'sticky top-0 z-10 bg-surface')}>
             <tr className="border-b border-slate-800 bg-slate-950/40">
               {COLS.map((c) => {
                 const active = sort.key === c.key;
@@ -110,10 +126,14 @@ export default function NSEListings() {
             {shown.map((r) => {
               const up = r.change > 0, down = r.change < 0;
               const tone = up ? 'text-emerald-400' : down ? 'text-rose-400' : 'text-slate-400';
+              const pick = onSelect && STOCK_MAP[r.ticker] ? () => onSelect(r.ticker) : null;
               return (
-                <tr key={r.ticker} className={cn('transition-colors hover:bg-slate-800/30', r.suspended && 'opacity-45')}>
+                <tr key={r.ticker} onClick={pick || undefined} aria-selected={pick ? selected === r.ticker : undefined}
+                  className={cn('transition-colors', pick && 'cursor-pointer', selected === r.ticker ? 'bg-blue-500/[.08]' : 'hover:bg-slate-800/30', r.suspended && 'opacity-45')}>
                   <td className="px-3 py-1.5">
-                    {r.tracked
+                    {pick
+                      ? <span className="font-semibold text-blue-400">{r.ticker}</span>
+                      : r.tracked
                       ? <Link to={`/StockAnalyzer?t=${r.ticker}`} className="font-semibold text-blue-400 hover:underline" title={`Analyse ${r.ticker}`}>{r.ticker}</Link>
                       : <span className={cn('font-semibold', r.suspended ? 'text-slate-500' : 'text-blue-400/80')}>{r.ticker}</span>}
                   </td>

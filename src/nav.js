@@ -1,15 +1,14 @@
 import {
-  LayoutDashboard, MonitorDot, BookOpenText, BarChart3, ShieldCheck, Landmark, GraduationCap, Library, ListChecks,
+  LayoutDashboard, BookOpenText, BarChart3, ShieldCheck, Landmark, GraduationCap, Library, ListChecks,
   Brain, Bot, Globe2, ScanSearch, FlaskConical, Boxes, Gauge, Users, Compass, UserCircle2, Flag, Cpu, Import, Share2, LifeBuoy,
 } from 'lucide-react';
 
 export const NAV = [
   { group: 'Command', items: [
     { path: '/', label: 'Home', icon: LayoutDashboard, desc: 'Command centre dashboard' },
-    { path: '/Terminal', label: 'Terminal', icon: MonitorDot, desc: 'Live market grid, movers, wire' },
   ] },
   { group: 'Kenya', items: [
-    { path: '/NSEHub', label: 'NSE Hub', icon: Landmark, desc: 'Academy, signals, portfolio, community', badge: 'KE' },
+    { path: '/NSEHub', label: 'NSE Hub', icon: Landmark, desc: 'Live terminal, intelligence, signals, portfolio, academy', badge: 'KE' },
     { path: '/StockAnalyzer', label: 'Stock Analyzer', icon: Gauge, desc: 'Fundamental scoring engine' },
   ] },
   { group: 'Execution', items: [
