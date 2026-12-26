@@ -461,6 +461,7 @@ try {
       const { tradedSession, sessionOf, marketOpenAt } = await import('../src/lib/candles.js');
       const nowS = Math.floor(Date.now() / 1000);
       const twelveCalls = [];
+      const coinbaseIntraday = [];
       const hour = Math.floor(Date.now() / 3600e3);
       const goldHours = Array.from({ length: 240 }, (_, i) => ({ datetime: new Date((hour - 240 + i) * 3600e3).toISOString().slice(0, 19).replace('T', ' '), open: String(2600 + i), high: String(2601 + i), low: String(2599 + i), close: String(2600.5 + i) })).reverse();
       const dayS = (n) => Date.parse(`${day(n)}T00:00:00Z`) / 1000;
@@ -468,12 +469,27 @@ try {
         const u = new URL(url);
         if (u.host === 'api.exchange.coinbase.com') {
           if (u.pathname === '/products/SOL-USD/ticker') return reply(200, { price: '150.25', bid: '150.2', ask: '150.3', time: new Date().toISOString(), volume: '1000' });
+          const g = Number(u.searchParams.get('granularity'));
+          if (u.pathname === '/products/SOL-USD/candles' && g !== 86400) {
+            // intraday: every bucket of the window asked, newest first, as Coinbase sends them
+            coinbaseIntraday.push(g);
+            const end = Math.floor(Date.parse(u.searchParams.get('end')) / 1000 / g) * g;
+            const start = Date.parse(u.searchParams.get('start')) / 1000;
+            const rows = [];
+            for (let t = Math.min(end, Math.floor(nowS / g) * g); t >= start && rows.length < 300; t -= g) rows.push([t, 149, 151 + (t % 7), 150, 150.5, 2]);
+            return reply(200, rows);
+          }
           if (u.pathname === '/products/SOL-USD/candles') return reply(200, [2, 1, 0].map((n) => [dayS(n), 140 + n, 155 + n, 145 + n, 150 - n, 5000 + n]));
           return reply(404, { message: 'NotFound' });
         }
         if (u.host === 'data-api.binance.vision') {
           const eth = u.searchParams.get('symbol') === 'ETHUSDT';
           if (eth && u.pathname === '/api/v3/ticker/24hr') return reply(200, { lastPrice: '3000.5', bidPrice: '3000.4', askPrice: '3000.6', closeTime: Date.now() });
+          if (eth && u.pathname === '/api/v3/klines' && u.searchParams.get('interval') !== '1d') {
+            const sec = { '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 }[u.searchParams.get('interval')];
+            const last = Math.floor(nowS / sec) * sec;
+            return reply(200, [2, 1, 0].map((n) => [(last - n * sec) * 1000, '3000', '3010', '2990', String(3000 + n), '7', (last - n * sec + sec) * 1000 - 1]));
+          }
           if (eth && u.pathname === '/api/v3/klines') return reply(200, [1, 0].map((n) => [dayS(n) * 1000, '2950', '3050', '2900', String(2990 + n), '700', dayS(n) * 1000 + 864e5 - 1]));
           return reply(400, { code: -1121, msg: 'Invalid symbol.' });
         }
@@ -485,6 +501,11 @@ try {
           if (u.pathname === '/quote') {
             const one = (s) => (s === 'XAU/USD' ? { symbol: s, close: '2650.5', previous_close: '2600', open: '2640', high: '2660', low: '2630', last_quote_at: nowS - 20, is_market_open: true } : missing);
             return reply(200, syms.length === 1 ? one(syms[0]) : Object.fromEntries(syms.map((s) => [s, one(s)])));
+          }
+          if (u.pathname === '/time_series' && syms[0] === 'XAU/USD' && u.searchParams.get('interval') === '15min') {
+            // the last 400 quarter hours, the forex weekend break included (providers send flat quotes there)
+            const q = Math.floor(nowS / 900) * 900;
+            return reply(200, { meta: { symbol: 'XAU/USD' }, values: Array.from({ length: 400 }, (_, i) => ({ datetime: new Date((q - i * 900) * 1000).toISOString().slice(0, 19).replace('T', ' '), open: '2650', high: '2651', low: '2649', close: '2650.5', volume: '12' })) });
           }
           if (u.pathname === '/time_series') return reply(200, syms[0] === 'XAU/USD' && u.searchParams.get('interval') === '1h' ? { meta: { symbol: 'XAU/USD' }, values: goldHours } : missing);
         }
@@ -526,6 +547,47 @@ try {
       const before = twelveCalls.length;
       const other = await createMarket(opts).quotes();
       check('twelve data: a second instance uses the saved gold price', other.quotes.XAUUSD?.source === 'Twelve Data' && !twelveCalls.slice(before).some((c) => c.syms.includes('XAU/USD')), JSON.stringify(twelveCalls.slice(before)));
+
+      // Intraday candles for the chart's 1m â€¦ 4h timeframes.
+      const spaced = (list, sec) => list.length > 1 && list.every((b, i) => i === 0 || b.t - list[i - 1].t === sec);
+      let c1 = await chain.intraday('SOLUSD', '1h');
+      check('intraday: crypto hours from Coinbase, in seconds, with volume', c1.source === 'Coinbase' && c1.candles.length > 100 && spaced(c1.candles, 3600) && c1.candles.every((b) => b.volume === 2 && b.t % 3600 === 0), JSON.stringify(c1.candles.slice(-2)));
+      check('intraday: several pages of history asked at once', coinbaseIntraday.filter((g) => g === 3600).length === 3, JSON.stringify(coinbaseIntraday));
+      c1 = await chain.intraday('SOLUSD', '30m');
+      check('intraday: 30 minutes built from 15-minute candles', coinbaseIntraday.includes(900) && c1.candles.length > 100 && spaced(c1.candles, 1800) && c1.candles.every((b) => b.t % 1800 === 0) && c1.candles.slice(0, -1).every((b) => b.volume === 4), JSON.stringify(c1.candles.slice(-2)));
+      c1 = await chain.intraday('SOLUSD', '4h');
+      check('intraday: 4 hours built from hourly candles, a partial first one left out', c1.candles.length > 50 && spaced(c1.candles, 14400) && c1.candles.slice(0, -1).every((b) => b.volume === 8), JSON.stringify(c1.candles.slice(0, 2)));
+      const askedCb = coinbaseIntraday.length;
+      await chain.intraday('SOLUSD', '1h');
+      check('intraday: kept for a few seconds, not asked again at once', coinbaseIntraday.length === askedCb);
+      const eth = await chain.intraday('ETHUSD', '5m');
+      check('intraday: Binance when Coinbase does not list it', eth.source === 'Binance' && eth.candles.length === 3 && spaced(eth.candles, 300), JSON.stringify(eth));
+      // Twelve Data: one credit for 1000 bars, saved for every instance; weekend-break quotes left out.
+      const fresh = { ...opts, cachePrefix: `${MARKET_CACHE}chain2:` };
+      const tw = createMarket(fresh);
+      const before15 = twelveCalls.filter((c) => c.path === '/time_series').length;
+      const g15 = await tw.intraday('XAUUSD', '15m');
+      check('intraday: gold from Twelve Data, no weekend-break bars, no tick volume', g15.source === 'Twelve Data' && g15.candles.length > 100 && g15.candles.every((b) => marketOpenAt(b.t * 1000, fx) !== false && b.volume === null), JSON.stringify(g15).slice(0, 300));
+      await createMarket(fresh).intraday('XAUUSD', '15m');
+      check('intraday: a second instance uses the saved Twelve Data candles', twelveCalls.filter((c) => c.path === '/time_series').length === before15 + 1);
+      // Out of credits for today: nothing is spent, the chart is told why.
+      const spentPrefix = `${MARKET_CACHE}chain3:`;
+      await db(`insert into market_cache (key, data) values ($1, $2)`, [`${spentPrefix}twelve:quotes`, JSON.stringify({ quotes: {}, bad: {}, usage: { day: new Date().toISOString().slice(0, 10), used: 800, minute: Math.floor(Date.now() / 60_000), minuteUsed: 0, limitDay: 800, limitMin: 8, plan: 'basic', at: Date.now() } })]);
+      const broke = await createMarket({ ...opts, cachePrefix: spentPrefix }).intraday('XAUUSD', '1h');
+      check('intraday: no credits left means reason "budget" and no request', broke.candles.length === 0 && broke.reason === 'budget' && twelveCalls.filter((c) => c.path === '/time_series').length === before15 + 1, JSON.stringify(broke));
+      const nse = await chain.intraday('SCOM', '1h');
+      check('intraday: nothing on this server for Nairobi stocks', nse.candles.length === 0 && nse.reason === 'no-source');
+    }
+    check('candles: signed out refused', (await client()('GET', 'market/candles?symbol=BTCUSD&tf=1h')).status === 401);
+    check('candles: unknown timeframe refused', (await m('GET', 'market/candles?symbol=BTCUSD&tf=2h')).status === 400);
+    check('candles: symbol required', (await m('GET', 'market/candles?tf=1h')).status === 400);
+    r = await m('GET', 'market/candles?symbol=BTCUSD&tf=1h');
+    check('candles: Pyth bars where the key may read the feed', r.status === 200 && r.body.source === 'Pyth' && r.body.tf === '1h' && r.body.candles.length === 3 && Number.isInteger(r.body.candles[0].t), JSON.stringify(r.body));
+    r = await m('GET', 'market/candles?symbol=EURUSD&tf=15m');
+    {
+      const { sessionOf, marketOpenAt } = await import('../src/lib/candles.js');
+      const fxs = sessionOf({ cls: 'forex' });
+      check('candles: forex bars outside the weekend break only, no volume', r.status === 200 && r.body.candles.every((b) => marketOpenAt(b.t * 1000, fxs) !== false && b.volume === null), JSON.stringify(r.body));
     }
     r = await m('GET', 'market/search?q=amd');
     check('search: Pyth catalogue', r.status === 200 && r.body.results.some((x) => x.symbol === 'P:Equity.US.AMD/USD' && x.cls === 'stocks' && x.available === false));

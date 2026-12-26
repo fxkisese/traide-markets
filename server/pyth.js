@@ -301,6 +301,29 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
     return Object.fromEntries(readable.filter((s) => history[s]?.candles?.length).map((s) => [s, history[s].candles]));
   }
 
+  // ---- intraday candles ------------------------------------------------------------
+  const INTRADAY = { 60: ['1', 2], 300: ['5', 7], 900: ['15', 20], 1800: ['30', 40], 3600: ['60', 60], 14400: ['240', 240] };
+  const INTRADAY_TTL_MS = { 60: 15_000, 300: 30_000, 900: 60_000, 1800: 90_000, 3600: 120_000, 14400: 300_000 };
+  const intradayHits = new Map(); // `${symbol}|${sec}` -> { at, bars }
+
+  /** Intraday bars for a feed the key may read: [{ t (unix s), open, high, low, close, volume }] or null. */
+  async function intraday(symbol, sec) {
+    const spec = INTRADAY[sec];
+    const k = `${symbol}|${sec}`;
+    if (spec) { await loadCatalog(); await loadAccess(); }
+    if (!spec || readable(symbol) !== true || paused()) return intradayHits.get(k)?.bars || null;
+    const hit = intradayHits.get(k);
+    if (hit && nowMs() - hit.at < INTRADAY_TTL_MS[sec]) return hit.bars;
+    try {
+      const list = (await fetchBars(symbol, spec[0], spec[1])).map((b) => ({ ...b, t: Math.floor(b.t / 1000), volume: null }));
+      if (list.length) intradayHits.set(k, { at: nowMs(), bars: list });
+      return list.length ? list : hit?.bars || null;
+    } catch (e) {
+      lastError = e.message;
+      return hit?.bars || null;
+    }
+  }
+
   // ---- lookups -----------------------------------------------------------------
   /** true / false once known, null while unknown (or not a Pyth symbol). */
   function readable(symbol) {
@@ -333,5 +356,5 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
     return hits.sort((a, b) => b.score - a.score || a.symbol.length - b.symbol.length).slice(0, limit);
   }
 
-  return { latest, candles, readable, search, catalog: loadCatalog, error: () => lastError };
+  return { latest, candles, intraday, readable, search, catalog: loadCatalog, error: () => lastError };
 }

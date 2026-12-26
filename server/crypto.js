@@ -10,6 +10,7 @@
  *     candles : GET https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=420
  *
  * Daily candles are UTC days, as crypto charts draw them, with volume in coins traded on that exchange.
+ * Intraday candles (1m … 4h) for the chart come from the same endpoints with a smaller granularity.
  * The browser also streams Coinbase's ticker directly for a crypto chart on screen (priceEngine.js).
  *
  * `store` ({ load(key), save(key, data) }) keeps the candles in the database between restarts.
@@ -175,5 +176,80 @@ export function createCrypto({ fetchImpl = fetch, store = null }) {
     return Object.fromEntries(items.filter((it) => history[it.key]?.candles?.length).map((it) => [it.key, history[it.key].candles]));
   }
 
-  return { latest, candles, error: () => lastError };
+  // ---- intraday candles ------------------------------------------------------------
+  // Coinbase serves 1m, 5m, 15m, 1h, 6h and 1d buckets (at most 300 a request, several requests side by side); 30m and 4h are built from
+  // 15m and 1h. Binance serves every interval directly. Kept in memory for a few seconds only.
+  const GRANULARITY = { 60: 60, 300: 300, 900: 900, 1800: 900, 3600: 3600, 14400: 3600 };
+  const BINANCE_INTERVAL = { 60: '1m', 300: '5m', 900: '15m', 1800: '30m', 3600: '1h', 14400: '4h' };
+  const BAR_TTL_MS = { 60: 15_000, 300: 30_000, 900: 60_000, 1800: 90_000, 3600: 120_000, 14400: 300_000 };
+  const PAGES = { 60: 3, 300: 3, 900: 3, 1800: 4, 3600: 3, 14400: 6 };
+  const PAGE = 290; // buckets a request: under Coinbase's 300, counting both ends of the window
+  const bars = new Map(); // `${key}|${sec}` -> { at, source, bars }
+
+  async function coinbaseBars(product, sec) {
+    const g = GRANULARITY[sec];
+    const end = Math.floor(nowMs() / 1000 / g) * g + g;
+    const pages = await Promise.all(Array.from({ length: PAGES[sec] }, (_, i) => {
+      const to = end - i * PAGE * g;
+      const from = to - (PAGE - 1) * g;
+      const qs = `granularity=${g}&start=${new Date(from * 1000).toISOString()}&end=${new Date(to * 1000).toISOString()}`;
+      return getJSON(`${COINBASE}/products/${encodeURIComponent(product)}/candles?${qs}`).catch((e) => { if (i === 0) throw e; return []; });
+    }));
+    const byTime = new Map();
+    for (const [t, low, high, open, close, volume] of pages.flat()) {
+      if (num(close) != null) byTime.set(t, { t, open: num(open), high: num(high), low: num(low), close: num(close), volume: num(volume) });
+    }
+    const list = [...byTime.values()].sort((a, b) => a.t - b.t);
+    return g === sec ? list : aggregateBars(list, sec);
+  }
+
+  async function binanceBars(pair, sec) {
+    const j = await getJSON(`${BINANCE}/klines?symbol=${encodeURIComponent(pair)}&interval=${BINANCE_INTERVAL[sec]}&limit=1000`);
+    if (!Array.isArray(j)) throw new Error('Binance candles: unexpected reply');
+    return j.map(([t, open, high, low, close, volume]) => ({ t: Math.floor(t / 1000), open: num(open), high: num(high), low: num(low), close: num(close), volume: num(volume) }))
+      .filter((b) => b.close != null);
+  }
+
+  /** Intraday candles: { source, bars: [{ t (unix s), open, high, low, close, volume }] } or null. sec: 60 … 14400. */
+  async function intraday(item, sec) {
+    if (!GRANULARITY[sec]) return null;
+    const k = `${item.key}|${sec}`;
+    const hit = bars.get(k);
+    if (hit && nowMs() - hit.at < BAR_TTL_MS[sec]) return hit;
+    let out = null;
+    if (usable('coinbase', item.coinbase)) {
+      try { out = { source: 'Coinbase', bars: await coinbaseBars(item.coinbase, sec) }; } catch (e) { failed('coinbase', item.coinbase, e); }
+    }
+    if (!out?.bars.length && usable('binance', item.binance)) {
+      try { out = { source: 'Binance', bars: await binanceBars(item.binance, sec) }; } catch (e) { failed('binance', item.binance, e); }
+    }
+    if (!out?.bars.length) return hit || null; // the last ones we had, if any
+    out.at = nowMs();
+    bars.set(k, out);
+    return out;
+  }
+
+  return { latest, candles, intraday, error: () => lastError };
+}
+
+/**
+ * Bars of one size merged into bigger buckets aligned to UTC (e.g. 1h into 4h). A first bucket
+ * that starts partway through (the data begins mid-bucket) is left out.
+ */
+export function aggregateBars(list, sec) {
+  const out = [];
+  const start = list.findIndex((b) => b.t % sec === 0);
+  for (const b of start > 0 ? list.slice(start) : list) {
+    const t = b.t - (b.t % sec);
+    const last = out.at(-1);
+    if (last?.t === t) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+      if (b.volume != null) last.volume = (last.volume || 0) + b.volume;
+    } else {
+      out.push({ ...b, t });
+    }
+  }
+  return out;
 }

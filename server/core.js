@@ -11,7 +11,7 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import TABLES from './tables.js';
-import { createMarket } from './market.js';
+import { createMarket, TF_SECONDS } from './market.js';
 import { createBriefing } from './briefing.js';
 import { createNews } from './news.js';
 import { createInstrumentNews } from './instrumentNews.js';
@@ -503,7 +503,7 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         if (seg[1] === 'my-news') return { status: 200, body: await myNews(user) };
         return { status: 200, body: seg[1] === 'calendar' ? await news.calendar() : await news.headlines() };
       }
-      if (seg[0] === 'market' && ['quotes', 'history', 'live', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {
+      if (seg[0] === 'market' && ['quotes', 'history', 'live', 'candles', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {
         // Real prices (server/market.js). Signed-in users only, so nobody else spends the API keys' quota.
         const user = await currentUser(headers);
         if (!user) fail(401, 'Not signed in.');
@@ -514,6 +514,14 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         if (seg[1] === 'history') return { status: 200, body: await market.history(symbols) };
         // Ticks for the chart on screen: only real-time prices, only the few symbols asked for.
         if (seg[1] === 'live') return { status: 200, body: await market.live(symbols.slice(0, 5)) };
+        // Intraday candles for one chart: ?symbol=BTCUSD&tf=15m
+        if (seg[1] === 'candles') {
+          const tf = String(query.tf || '');
+          if (!TF_SECONDS[tf]) fail(400, `tf must be one of ${Object.keys(TF_SECONDS).join(', ')}.`);
+          const symbol = String(query.symbol || '').trim().slice(0, 90);
+          if (!symbol) fail(400, 'symbol is required.');
+          return { status: 200, body: await market.intraday(symbol, tf) };
+        }
         if (seg[1] === 'search') return { status: 200, body: await market.search(String(query.q || '')) };
         return { status: 200, body: await briefing(user, { tz: String(query.tz || '').slice(0, 64) || null }) };
       }

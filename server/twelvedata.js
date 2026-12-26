@@ -6,6 +6,7 @@
  *             -> { close, previous_close, open, high, low, last_quote_at (unix s), is_market_open }
  *   candles : GET /time_series?symbol=XAU/USD&interval=1h   1 credit per symbol
  *             -> { values: [{ datetime, open, high, low, close, volume? }] }, newest first
+ *             (also intraday charts, 1min to 4h, through series())
  *   usage   : GET /api_usage -> { current_usage, plan_limit (a minute), daily_usage?, plan_daily_limit? }
  *
  * Credits are the budget. The free plan has 8 a minute and 800 a day, so they are spread over the
@@ -268,6 +269,61 @@ export function createTwelveData({ apiKey, fetchImpl = fetch, store = null }) {
     return running;
   }
 
+  // ---- intraday candles ----------------------------------------------------------------
+  // One credit a request, whatever the size, so each request asks for 1000 bars and the result is
+  // saved for every instance to share. When the budget is spent the saved bars are served as they are.
+  const INTERVAL = { 60: '1min', 300: '5min', 900: '15min', 1800: '30min', 3600: '1h', 14400: '4h' };
+  const SERIES_TTL = { // ms; paid plans, free plan
+    60: [30_000, 2 * MIN], 300: [MIN, 5 * MIN], 900: [2 * MIN, 10 * MIN],
+    1800: [3 * MIN, 15 * MIN], 3600: [5 * MIN, 30 * MIN], 14400: [10 * MIN, HOUR],
+  };
+  const seriesMem = new Map(); // `${key}|${sec}` -> { at, bars }
+  const seriesInflight = new Map();
+
+  /**
+   * Intraday bars for a Twelve Data symbol: { bars: [{ t (unix s), open, high, low, close, volume }], at, reason }.
+   * reason: 'budget' when no credits were left and nothing was saved yet, 'error' when the request failed.
+   */
+  async function series(key, sec) {
+    if (!INTERVAL[sec]) return { bars: [], reason: 'error' };
+    const id = `${key}|${sec}`;
+    if (seriesInflight.has(id)) return seriesInflight.get(id);
+    const job = (async () => {
+      await sync();
+      const ttl = SERIES_TTL[sec][paid() ? 0 : 1];
+      let hit = seriesMem.get(id);
+      if (!hit || nowMs() - hit.at >= ttl) {
+        const saved = await store?.load(`twelve:bars:${key}:${sec}`).catch(() => null);
+        if (saved?.bars && (!hit || saved.at > hit.at)) { hit = saved; seriesMem.set(id, saved); }
+      }
+      if (hit && nowMs() - hit.at < ttl) return { bars: hit.bars, at: hit.at };
+      if (state.bad[key] > nowMs()) return { bars: hit?.bars || [], at: hit?.at || null, reason: hit ? undefined : 'error' };
+      await sync(true);
+      if (spendable() < 1) return { bars: hit?.bars || [], at: hit?.at || null, reason: hit ? undefined : 'budget' };
+      spend(1);
+      try {
+        const j = await get('time_series', { symbol: key, interval: INTERVAL[sec], outputsize: '1000', timezone: 'UTC', order: 'asc' });
+        const list = (Array.isArray(j?.values) ? j.values : [])
+          .map((v) => ({ t: Math.floor(Date.parse(`${String(v.datetime).replace(' ', 'T')}${String(v.datetime).length <= 10 ? 'T00:00:00' : ''}Z`) / 1000), open: num(v.open), high: num(v.high), low: num(v.low), close: num(v.close), volume: num(v.volume) }))
+          .filter((b) => Number.isFinite(b.t) && b.close != null)
+          .sort((a, b) => a.t - b.t);
+        const out = { at: nowMs(), bars: list };
+        seriesMem.set(id, out);
+        if (list.length) store?.save(`twelve:bars:${key}:${sec}`, out).catch(() => {});
+        state.error = null;
+        return { bars: list, at: out.at };
+      } catch (e) {
+        if ([400, 403, 404].includes(e.code)) state.bad[key] = nowMs() + BAD_FOR_MS;
+        state.error = e.message;
+        return { bars: hit?.bars || [], at: hit?.at || null, reason: hit ? undefined : 'error' };
+      } finally {
+        await saveQuotes();
+      }
+    })().finally(() => seriesInflight.delete(id));
+    seriesInflight.set(id, job);
+    return job;
+  }
+
   /** The saved price for a symbol, with `fresh` worked out now: { price, prevClose, open, high, low, asOf, marketOpen, fresh } or null. */
   function quote(key) {
     const q = state?.quotes[key]?.q;
@@ -280,5 +336,5 @@ export function createTwelveData({ apiKey, fetchImpl = fetch, store = null }) {
   /** How often a chart on screen may ask for a new price without wasting credits. */
   const tickMs = () => (paid() ? 10_000 : MIN);
 
-  return { refresh, quote, candles, candlesChangedAt, tickMs, usage: () => state?.usage || null, error: () => state?.error || null };
+  return { refresh, series, quote, candles, candlesChangedAt, tickMs, usage: () => state?.usage || null, error: () => state?.error || null };
 }
