@@ -49,6 +49,8 @@ const EODHD_WAIT_MS = 4000; // a slow refresh never holds up the price response 
 const TWELVE_WAIT_MS = 4000;
 const SOURCE_ORDER = ['Pyth', 'Coinbase', 'Binance', 'Finnhub', 'Twelve Data', 'EODHD'];
 const TICK_MS = { Pyth: 2500, Coinbase: 2500, Binance: 2500, Finnhub: 5000 };
+export const TF_SECONDS = { '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 };
+const MAX_INTRADAY = 1500;
 
 const dpFor = (price, cls) => {
   if (cls === 'stocks') return 2;
@@ -299,6 +301,44 @@ export function createMarket({ db, apiKey, pythKey, twelveKey, finnhubKey, fetch
     return { updatedAt: new Date().toISOString(), quotes: out, candlesAt, error: errors() };
   }
 
+  /**
+   * Intraday candles for the chart (tf: 1m 5m 15m 30m 1h 4h), from the first source that has them:
+   * Pyth, then Coinbase/Binance, then Twelve Data (one credit a request, shared and saved).
+   * Returns { symbol, tf, candles: [{ t (unix s), open, high, low, close, volume }], source, reason }.
+   * reason (when there are no candles): 'no-source' (no provider has intraday data for it on this
+   * server), 'budget' (Twelve Data credits spent for now), 'error'.
+   */
+  async function intraday(symbol, tf) {
+    const sec = TF_SECONDS[tf];
+    const m = describe(symbol);
+    const empty = (reason) => ({ symbol, tf, candles: [], source: null, updatedAt: new Date().toISOString(), reason });
+    if (!m || !sec) return empty('no-source');
+    const session = sessionOf(m);
+    let got = null;
+    let reason = 'no-source';
+    if (!got && m.pyth && pyth) {
+      const b = await pyth.intraday(m.pyth, sec).catch(() => null);
+      if (b?.length) got = { source: 'Pyth', bars: b };
+    }
+    if (!got && isCrypto(m)) {
+      const r = await crypto.intraday(cryptoItem(m), sec).catch(() => null);
+      if (r?.bars?.length) got = r;
+      else reason = 'error';
+    }
+    if (!got && m.twelve && twelve) {
+      const r = await twelve.series(m.twelve, sec);
+      if (r.bars.length) got = { source: 'Twelve Data', bars: r.bars };
+      else reason = r.reason || 'error';
+    }
+    if (!got) return empty(reason);
+    const fx = session.kind === 'fx';
+    const candles = got.bars
+      .filter((b) => !fx || marketOpenAt(b.t * 1000, session) !== false) // flat quotes in the weekend break
+      .slice(-MAX_INTRADAY)
+      .map((b) => ({ t: b.t, open: b.open ?? b.close, high: b.high ?? b.close, low: b.low ?? b.close, close: b.close, volume: fx ? null : b.volume ?? null }));
+    return { symbol, tf, candles, source: got.source, updatedAt: new Date().toISOString() };
+  }
+
   /** Instrument search across the built-in list, Nairobi stocks and Pyth's symbol list. */
   async function search(q) {
     const needle = String(q || '').trim().toUpperCase().slice(0, 40);
@@ -329,5 +369,5 @@ export function createMarket({ db, apiKey, pythKey, twelveKey, finnhubKey, fetch
     return { results: results.slice(0, 20) };
   }
 
-  return { quotes, history, live, search, describe };
+  return { quotes, history, live, intraday, search, describe };
 }

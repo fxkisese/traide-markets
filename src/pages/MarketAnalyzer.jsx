@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ComposedChart, Line, Bar, XAxis, YAxis, ResponsiveContainer, ReferenceLine, CartesianGrid, Cell, Tooltip } from 'recharts';
 import { ScanSearch, Activity, Layers, Target, Gauge } from 'lucide-react';
-import { Card, CardHeader, PageHeader, Select, Badge, ChartTooltip } from '../components/ui';
+import { Card, CardHeader, PageHeader, Select, Badge } from '../components/ui';
 import AdvancedPriceChart from '../components/market/AdvancedPriceChart';
 import LivePriceDisplay from '../components/market/LivePriceDisplay';
 import { generateHistory } from '../components/market/priceEngine';
@@ -33,8 +32,7 @@ export default function MarketAnalyzer() {
       ['EMA 12 > EMA 26', ema(c, 12).at(-1) > ema(c, 26).at(-1)], ['MACD > signal', m.at(-1).hist > 0], ['RSI > 50', r.at(-1) > 50],
     ];
     const bulls = sig.filter((s) => s[1]).length;
-    const sub = h.slice(-90).map((x, i) => ({ date: x.date, rsi: r[r.length - 90 + i], hist: m[m.length - 90 + i].hist, macd: m[m.length - 90 + i].macd, signal: m[m.length - 90 + i].signal }));
-    return { r: r.at(-1), m: m.at(-1), bb, at, vol, zones, pivots, sig, bulls, sub, last };
+    return { r: r.at(-1), m: m.at(-1), bb, at, vol, zones, pivots, sig, bulls, last };
   }, [sym]);
   const verdict = a.bulls >= 5 ? ['Strong bullish', 'emerald'] : a.bulls >= 4 ? ['Bullish', 'emerald'] : a.bulls <= 1 ? ['Strong bearish', 'rose'] : a.bulls <= 2 ? ['Bearish', 'rose'] : ['Neutral', 'amber'];
 
@@ -50,34 +48,9 @@ export default function MarketAnalyzer() {
             <LivePriceDisplay ticker={sym} size="lg" />
           </div>
           <div className="p-4">
-            <AdvancedPriceChart ticker={sym} height={340} zones={a.zones} levels={[{ value: a.pivots.R1, label: 'R1', color: '#f43f5e' }, { value: a.pivots.S1, label: 'S1', color: '#10b981' }]} />
-            <div className="mt-2 h-[110px]">
-              <p className="label mb-1">RSI 14</p>
-              <ResponsiveContainer>
-                <ComposedChart data={a.sub} margin={{ right: 60 }}>
-                  <ReferenceLine y={70} stroke="#f43f5e" strokeDasharray="3 3" strokeOpacity={0.5} />
-                  <ReferenceLine y={30} stroke="#10b981" strokeDasharray="3 3" strokeOpacity={0.5} />
-                  <XAxis dataKey="date" hide />
-                  <YAxis domain={[0, 100]} hide />
-                  <Tooltip content={<ChartTooltip formatter={(v) => v?.toFixed(1)} />} />
-                  <Line dataKey="rsi" name="RSI" stroke="#c084fc" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="mt-2 h-[110px]">
-              <p className="label mb-1">MACD 12/26/9</p>
-              <ResponsiveContainer>
-                <ComposedChart data={a.sub} margin={{ right: 60 }}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis dataKey="date" hide />
-                  <YAxis hide />
-                  <Tooltip content={<ChartTooltip formatter={(v) => v?.toFixed(3)} />} />
-                  <Bar dataKey="hist" name="Hist" isAnimationActive={false}>{a.sub.map((d, i) => <Cell key={i} fill={d.hist >= 0 ? '#10b98199' : '#f43f5e99'} />)}</Bar>
-                  <Line dataKey="macd" name="MACD" stroke="#60a5fa" dot={false} strokeWidth={1.3} isAnimationActive={false} />
-                  <Line dataKey="signal" name="Signal" stroke="#fbbf24" dot={false} strokeWidth={1.3} isAnimationActive={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
+            {/* RSI and MACD are panes of the chart (add or remove them under Indicators). */}
+            <AdvancedPriceChart ticker={sym} height={380} zones={a.zones} layoutKey="analyzer" defaultIndicators={['rsi', 'macd']}
+              levels={[{ value: a.pivots.R1, label: 'R1', color: '#f43f5e' }, { value: a.pivots.S1, label: 'S1', color: '#10b981' }]} />
           </div>
         </Card>
 

@@ -179,6 +179,7 @@ function tick() {
   }
   quotes = next;
   computeIndices();
+  for (const e of intraday.values()) if (e.watchers) updateIntradayForming(e.ticker);
   version++;
   subs.forEach((fn) => fn());
 }
@@ -285,6 +286,7 @@ function applyTicks(data) {
  * starts, the finished one (if the daily candles do not have it yet) joins them, so it stays on the chart.
  */
 function updateForming(t) {
+  if (intraday.size) updateIntradayForming(t);
   const q = quotes[t];
   const hist = realHistory[t];
   if (!q?.real || !hist?.length || !['live', 'delayed'].includes(q.status) || !String(q.asOf || '').includes('T')) return;
@@ -336,6 +338,143 @@ function getCandles(ticker) {
   }
   candleCache.set(ticker, { hist, f, price, value });
   return value;
+}
+
+// ---- intraday candles (1m … 4h) for charts on screen ----------------------------------------
+// Loaded from GET /api/market/candles while a chart shows that timeframe, refreshed now and then,
+// and the bar now forming moves with the same live prices as the daily candle.
+
+const TF_SEC = { '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 };
+const INTRADAY_REFRESH_MS = { 60: 30_000, 300: 60_000, 900: 120_000, 1800: 180_000, 3600: 300_000, 14400: 600_000 };
+const intraday = new Map(); // `${ticker}|${tf}` -> { ticker, tf, sec, status, bars, forming, source, reason, at, watchers, timer, value }
+const EMPTY_INTRADAY = { status: 'idle', bars: [], source: null, reason: null };
+
+/** The bar a live price falls in, on the grid of the bars we have (providers do not all start 4h bars at the same hour). */
+function formingBar(bars, price, asOfMs, sec, prior) {
+  const last = bars.at(-1);
+  const at = Math.floor(asOfMs / 1000);
+  const t = last ? last.t + Math.floor((at - last.t) / sec) * sec : at - (at % sec);
+  if (last && t < last.t) return null;
+  const base = last?.t === t ? last : null;
+  const seen = prior?.t === t ? prior : null;
+  const open = base?.open ?? seen?.open ?? (last && last.t === t - sec ? last.close : price);
+  return {
+    t, open, close: price, live: true, volume: base?.volume ?? null,
+    high: Math.max(price, open, base?.high ?? -Infinity, seen?.high ?? -Infinity),
+    low: Math.min(price, open, base?.low ?? Infinity, seen?.low ?? Infinity),
+  };
+}
+
+function intradayValue(e) {
+  if (e.value) return e.value;
+  let bars = e.bars;
+  if (e.forming) {
+    const last = bars.at(-1);
+    if (last?.t === e.forming.t) bars = [...bars.slice(0, -1), e.forming];
+    else if (!last || e.forming.t > last.t) bars = [...bars, e.forming];
+  }
+  e.value = { status: e.status, bars, source: e.source, reason: e.reason, at: e.at };
+  return e.value;
+}
+
+function updateIntradayForming(t) {
+  const q = quotes[t];
+  if (!SIMULATED && (!q?.real || !['live', 'delayed'].includes(q.status) || !String(q.asOf || '').includes('T'))) return;
+  if (q?.price == null) return;
+  const at = SIMULATED ? Date.now() : Date.parse(q.asOf);
+  for (const e of intraday.values()) {
+    if (e.ticker !== t || !e.bars.length) continue;
+    const f = formingBar(e.bars, q.price, at, e.sec, e.forming);
+    if (!f) continue;
+    // A finished bar the server has not sent yet stays on the chart.
+    if (e.forming && f.t > e.forming.t && e.forming.t > e.bars.at(-1).t) {
+      const { live, ...bar } = e.forming; // eslint-disable-line no-unused-vars
+      e.bars = [...e.bars, bar];
+    }
+    e.forming = f;
+    e.value = null;
+  }
+}
+
+/** Demo mode: a deterministic random walk that ends at the simulated price. */
+function simulateIntraday(ticker, sec) {
+  const q = quotes[ticker];
+  const rnd = mulberry32(hashStr(`${ticker}|${sec}`) ^ 0x51ed27);
+  const vol = (q?.vol || 0.002) * Math.sqrt(sec / 3600) * 0.6;
+  const n = 600;
+  const end = Math.floor(Date.now() / 1000 / sec) * sec;
+  const closes = [q?.price ?? 100];
+  for (let i = 1; i < n; i++) closes.push(closes[i - 1] / (1 + gauss(rnd) * vol));
+  closes.reverse();
+  const dp = q?.dp ?? 2;
+  const r = (v) => Number(v.toFixed(dp));
+  return closes.map((close, i) => {
+    const open = i ? closes[i - 1] : close;
+    const high = Math.max(open, close) * (1 + Math.abs(gauss(rnd)) * vol * 0.4);
+    const low = Math.min(open, close) * (1 - Math.abs(gauss(rnd)) * vol * 0.4);
+    return { t: end - (n - 1 - i) * sec, open: r(open), high: r(high), low: r(low), close: r(close), volume: Math.round(1e4 * (0.3 + rnd() * 1.4)) };
+  });
+}
+
+async function loadIntraday(e) {
+  clearTimeout(e.timer);
+  e.timer = null;
+  if (!e.watchers) return;
+  if (SIMULATED) {
+    Object.assign(e, { status: 'ready', bars: simulateIntraday(e.ticker, e.sec), source: 'Simulated', reason: null, at: Date.now(), value: null });
+    notify();
+    return;
+  }
+  if (typeof document !== 'undefined' && document.hidden) { e.timer = setTimeout(() => loadIntraday(e), 5_000); return; }
+  if (!e.bars.length) { e.status = 'loading'; e.value = null; notify(); }
+  try {
+    const data = await getJSON(`/api/market/candles?symbol=${encodeURIComponent(e.ticker)}&tf=${e.tf}`);
+    const dp = quotes[e.ticker]?.dp ?? 2;
+    const bars = (data.candles || []).map((b) => ({
+      t: b.t, open: roundTo(b.open, dp), high: roundTo(b.high, dp), low: roundTo(b.low, dp), close: roundTo(b.close, dp), volume: b.volume ?? null,
+    }));
+    if (bars.length) {
+      e.bars = bars;
+      if (e.forming && e.forming.t < bars.at(-1).t) e.forming = null;
+      e.status = 'ready';
+      e.reason = null;
+    } else if (!e.bars.length) {
+      e.status = 'empty';
+      e.reason = data.reason || 'no-source';
+    }
+    e.source = data.source || e.source;
+    e.at = Date.now();
+  } catch (err) {
+    if (!e.bars.length) { e.status = 'error'; e.reason = err.message; }
+  }
+  e.value = null;
+  updateIntradayForming(e.ticker);
+  notify();
+  // Nothing on this server has these candles: ask again much later (a key may be added, a budget refills).
+  const wait = e.status === 'empty' ? (e.reason === 'budget' ? 60_000 : 10 * 60_000) : e.status === 'error' ? 30_000 : INTRADAY_REFRESH_MS[e.sec];
+  if (e.watchers) e.timer = setTimeout(() => loadIntraday(e), wait);
+}
+
+/** A chart shows `ticker` on an intraday timeframe: load and keep its candles. Returns the undo. */
+function watchIntraday(ticker, tf) {
+  const sec = TF_SEC[tf];
+  if (!ticker || !sec) return () => {};
+  const k = `${ticker}|${tf}`;
+  let e = intraday.get(k);
+  if (!e) { e = { ticker, tf, sec, status: 'idle', bars: [], forming: null, source: null, reason: null, at: 0, watchers: 0, timer: null, value: null }; intraday.set(k, e); }
+  e.watchers++;
+  if (!e.timer && (!e.at || Date.now() - e.at > INTRADAY_REFRESH_MS[sec] / 2 || e.status !== 'ready')) loadIntraday(e);
+  else if (!e.timer) e.timer = setTimeout(() => loadIntraday(e), INTRADAY_REFRESH_MS[sec] / 2);
+  return () => {
+    e.watchers = Math.max(0, e.watchers - 1);
+    if (!e.watchers) { clearTimeout(e.timer); e.timer = null; }
+  };
+}
+
+/** Intraday candles ({ t: unix s, … }) with the forming bar: { status: 'idle' | 'loading' | 'ready' | 'empty' | 'error', bars, source, reason }. */
+function getIntraday(ticker, tf) {
+  const e = intraday.get(`${ticker}|${tf}`);
+  return e ? intradayValue(e) : EMPTY_INTRADAY;
 }
 
 // ---- ticks for charts on screen ------------------------------------------------
@@ -565,6 +704,8 @@ export const priceStore = {
   getIndices: () => indices,
   getQuote: (t) => quotes[t],
   getCandles,
+  getIntraday,
+  watchIntraday,
   getStatus: () => status,
   start: startRealData,
   focus,

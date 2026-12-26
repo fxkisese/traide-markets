@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
  * iframe from TradingView. Its data, drawings and settings stay inside TradingView's frame; the
  * app's zones and pivots are only on the app's own chart.
  *
- * symbol: a TradingView symbol such as "OANDA:XAUUSD" (instruments.js `tv`).
+ * symbol: a TradingView symbol such as "OANDA:XAUUSD" (instruments.js `tv`); interval: '1' … '240', 'D', 'W', 'M'.
  */
 const SCRIPT = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
 
@@ -24,7 +24,7 @@ function backdrop(el, dark) {
   return dark ? '#111111' : '#ffffff';
 }
 
-export default function TradingViewChart({ symbol, dark = true, height = 360 }) {
+export default function TradingViewChart({ symbol, dark = true, height = 360, interval = 'D' }) {
   const box = useRef(null);
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export default function TradingViewChart({ symbol, dark = true, height = 360 }) 
     script.innerHTML = JSON.stringify({
       autosize: true,
       symbol,
-      interval: 'D',
+      interval,
       timezone: browserZone(),
       theme: dark ? 'dark' : 'light',
       style: '1',
@@ -51,7 +51,7 @@ export default function TradingViewChart({ symbol, dark = true, height = 360 }) 
       backgroundColor: backdrop(el, dark),
       gridColor: dark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
       allow_symbol_change: false,
-      hide_side_toolbar: true,
+      hide_side_toolbar: false, // TradingView's own drawing tools
       withdateranges: true,
       save_image: false,
       calendar: false,
@@ -59,7 +59,7 @@ export default function TradingViewChart({ symbol, dark = true, height = 360 }) 
     });
     el.appendChild(script);
     return () => { el.innerHTML = ''; };
-  }, [symbol, dark]);
+  }, [symbol, dark, interval]);
 
   return (
     <div style={{ height }} className="flex flex-col">
