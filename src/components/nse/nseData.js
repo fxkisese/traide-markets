@@ -54,6 +54,7 @@ const SIM_VOL_OVERRIDE = { USDKES: 0.0006, VIX: 0.012, BRENT: 0.002, WTI: 0.002,
 export const GLOBAL_SYMBOLS = INSTRUMENTS.map((i) => ({
   ticker: i.symbol, name: i.name, label: i.label, asset: i.cls, market: i.market, price: i.ref, dp: i.dp,
   vol: SIM_VOL_OVERRIDE[i.symbol] ?? SIM_VOL[i.cls] ?? 0.001,
+  tv: i.tv || null, coinbase: i.coinbase || null,
 }));
 export const GLOBAL_MAP = Object.fromEntries(GLOBAL_SYMBOLS.map((s) => [s.ticker, s]));
 

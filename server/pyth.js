@@ -4,12 +4,19 @@
  * so upgrading the Pyth plan lights up more instruments without code changes.
  *
  *   latest prices : POST https://pyth-lazer.dourolabs.app/v1/latest_price (Bearer key)
- *   daily candles : GET  https://pyth.dourolabs.app/v1/fixed_rate@200ms/history (Bearer key, TradingView format)
+ *   candles       : GET  https://pyth.dourolabs.app/v1/fixed_rate@200ms/history (Bearer key, TradingView format)
  *   symbol list   : GET  https://pyth.dourolabs.app/v1/symbols (public), used to find feed IDs and for search
+ *
+ * Daily candles follow the market's trading sessions (src/lib/candles.js): forex, metals and energy
+ * are built from hourly bars, so each candle runs 17:00 to 17:00 New York like on a broker's chart;
+ * other markets use Pyth's daily bars. If hourly bars are refused, daily bars are used instead.
+ *
+ * A 429 (rate limited) pauses Pyth requests for a minute; it never marks a feed as not entitled.
  *
  * The API key (PYTH_API_KEY) never leaves the server. `store` ({ load(key), save(key, data) })
  * keeps the symbol list, entitlements and candles in the database between restarts.
  */
+import { sessionCandles } from '../src/lib/candles.js';
 
 const LATEST_URL = 'https://pyth-lazer.dourolabs.app/v1/latest_price';
 const SYMBOLS_URL = 'https://pyth.dourolabs.app/v1/symbols';
@@ -21,8 +28,12 @@ const STALE_MS = 10 * 60_000; // older than this: market closed or feed paused (
 const CATALOG_TTL_MS = 24 * 3600_000;
 const REFUSED_RECHECK_MS = 24 * 3600_000; // a plan upgrade is noticed within a day
 const GRANTED_RECHECK_MS = 7 * 24 * 3600_000;
-const HISTORY_TTL_MS = 3 * 3600_000;
+const HISTORY_TTL_MS = 10 * 60_000; // the current session's candle stays close to the market
 const HISTORY_DAYS = 400;
+const RECENT_DAYS = 10; // hourly bars fetched again on each refresh; older sessions are kept
+const HOURLY_CHUNK_DAYS = 60; // hourly bars per request
+const KEEP_SESSIONS = 420;
+const RATE_PAUSE_MS = 60_000;
 const PROBE_BATCH = 25;
 
 // Feed IDs of the built-in instruments (from the symbol list, 2026-12-16), so prices work even
@@ -51,6 +62,14 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
   let historyLoading = null;
   const prices = new Map(); // id -> { at, quote }
   let lastError = null;
+  let pausedUntil = 0; // after a 429: no price requests until then
+  const paused = () => nowMs() < pausedUntil;
+  function rateLimited() {
+    pausedUntil = nowMs() + RATE_PAUSE_MS;
+    const e = new Error('Pyth is rate limiting this API key (429); showing the last prices.');
+    e.rateLimited = true;
+    return e;
+  }
 
   const auth = { Authorization: `Bearer ${apiKey}` };
   const persist = (key, data) => store?.save(key, data).catch(() => {});
@@ -100,6 +119,7 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
     });
     const text = await res.text();
     if (res.ok) return { data: JSON.parse(text) };
+    if (res.status === 429) throw rateLimited(); // says nothing about entitlement
     if (res.status === 401) throw new Error('Pyth rejected the API key. Check PYTH_API_KEY.');
     const refused = text.match(/Not entitled: feed (\d+)/);
     if (res.status === 403 && refused) return { refused: Number(refused[1]) };
@@ -123,19 +143,21 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
   async function checkAccess(ids) {
     await loadAccess();
     const unknown = [...new Set(ids)].filter((id) => due(access[id]));
-    if (!unknown.length) return;
-    for (let i = 0; i < unknown.length; i += PROBE_BATCH) {
+    if (!unknown.length || paused()) return;
+    let changed = false;
+    for (let i = 0; i < unknown.length && !paused(); i += PROBE_BATCH) {
       await Promise.all(unknown.slice(i, i + PROBE_BATCH).map(async (id) => {
         try {
           const r = await post([id]);
           access[id] = { ok: !r.refused, at: nowMs() };
+          changed = true;
           if (r.data) remember(r.data);
         } catch (e) {
-          lastError = e.message; // network trouble: ask again next time
+          lastError = e.message; // network trouble or rate limited: ask again next time
         }
       }));
     }
-    persist('pyth:access', access);
+    if (changed) persist('pyth:access', access);
   }
 
   // ---- prices ------------------------------------------------------------------
@@ -160,23 +182,27 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
   /**
    * Latest prices for these Pyth symbols: { [symbol]: { price, bid, ask, asOf, fresh } }.
    * Symbols the key cannot read are left out. Never throws.
+   * maxAgeMs: how old a saved price may be before Pyth is asked again (the chart's ticks ask for less).
    */
-  async function latest(symbols) {
+  async function latest(symbols, { maxAgeMs = PRICE_TTL_MS } = {}) {
     try {
       const cat = await loadCatalog();
       const ids = new Map();
       for (const s of symbols) { const f = feed(cat, s); if (f) ids.set(s, f.id); }
       await checkAccess([...ids.values()]);
-      let want = [...new Set(ids.values())].filter((id) => access[id]?.ok && !(nowMs() - (prices.get(id)?.at || 0) < PRICE_TTL_MS));
+      let want = paused() ? [] : [...new Set(ids.values())].filter((id) => access[id]?.ok && !(nowMs() - (prices.get(id)?.at || 0) < maxAgeMs));
       for (let attempt = 0; want.length && attempt < 3; attempt++) {
         const r = await post(want);
         if (r.refused) { access[r.refused] = { ok: false, at: nowMs() }; persist('pyth:access', access); want = want.filter((id) => id !== r.refused); continue; }
         remember(r.data);
         break;
       }
-      lastError = null;
+      if (!paused()) lastError = null;
       const out = {};
-      for (const [s, id] of ids) { const p = prices.get(id); if (p && access[id]?.ok) out[s] = p.quote; }
+      for (const [s, id] of ids) {
+        const p = prices.get(id);
+        if (p && access[id]?.ok) out[s] = paused() && nowMs() - p.at > maxAgeMs ? { ...p.quote, fresh: false } : p.quote;
+      }
       return out;
     } catch (e) {
       lastError = e.message;
@@ -203,24 +229,57 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
     return historyLoading;
   }
 
-  async function fetchCandles(symbol) {
+  /** Bars of one resolution ('60' hourly, 'D' daily) for the last `days`: [{ t (ms), open, high, low, close, volume }]. */
+  async function fetchBars(symbol, resolution, days) {
     const to = Math.floor(nowMs() / 1000);
-    const qs = new URLSearchParams({ symbol, resolution: 'D', from: String(to - HISTORY_DAYS * 86400), to: String(to) });
-    const res = await fetchImpl(`${HISTORY_URL}?${qs}`, { headers: { ...auth, Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`history ${res.status}`);
-    const j = await res.json();
-    if (j.s !== 'ok' || !Array.isArray(j.t)) return [];
-    return j.t.map((t, i) => ({
-      date: new Date(t * 1000).toISOString().slice(0, 10),
-      open: j.o?.[i] ?? null, high: j.h?.[i] ?? null, low: j.l?.[i] ?? null, close: j.c?.[i] ?? null, volume: null,
-    })).filter((c) => Number.isFinite(c.close));
+    const step = (resolution === 'D' ? days : HOURLY_CHUNK_DAYS) * 86400;
+    const bars = [];
+    for (let from = to - days * 86400; from < to; from += step) {
+      const qs = new URLSearchParams({ symbol, resolution, from: String(from), to: String(Math.min(to, from + step)) });
+      const res = await fetchImpl(`${HISTORY_URL}?${qs}`, { headers: { ...auth, Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`history ${res.status}`);
+      const j = await res.json();
+      if (j.s === 'no_data') continue;
+      if (j.s !== 'ok' || !Array.isArray(j.t)) throw new Error(`history: ${j.errmsg || j.s}`);
+      j.t.forEach((t, i) => bars.push({ t: t * 1000, open: j.o?.[i] ?? null, high: j.h?.[i] ?? null, low: j.l?.[i] ?? null, close: j.c?.[i] ?? null, volume: j.v?.[i] ?? null }));
+    }
+    const seen = new Set(); // chunks meet at their edges
+    return bars.filter((b) => Number.isFinite(b.close) && !seen.has(b.t) && seen.add(b.t)).sort((a, b) => a.t - b.t);
+  }
+
+  /**
+   * One instrument's daily candles: { by: 'session' | 'day', candles }.
+   * fx sessions come from hourly bars (exact 17:00 New York days); after the first full load only
+   * the last RECENT_DAYS are fetched again. Everything else, and fx when hourly bars fail, uses daily bars.
+   */
+  async function fetchHistory(symbol, session, saved) {
+    if (session?.kind === 'fx') {
+      try {
+        const since = new Date(nowMs() - (RECENT_DAYS - 3) * 864e5).toISOString().slice(0, 10);
+        const recent = saved?.by === 'session' && saved.candles?.length > 20 && saved.candles.at(-1).date >= since;
+        const bars = await fetchBars(symbol, '60', recent ? RECENT_DAYS : HISTORY_DAYS);
+        const fresh = sessionCandles(bars, session).slice(1); // the window starts mid-session: drop that partial one
+        if (fresh.length) {
+          const keep = recent ? saved.candles.filter((c) => c.date < fresh[0].date) : [];
+          return { by: 'session', candles: [...keep, ...fresh].slice(-KEEP_SESSIONS) };
+        }
+      } catch (e) {
+        // hourly bars not available for this feed: daily bars below
+      }
+    }
+    const daily = (await fetchBars(symbol, 'D', HISTORY_DAYS)).map((b) => ({
+      date: new Date(b.t).toISOString().slice(0, 10), open: b.open, high: b.high, low: b.low, close: b.close, volume: null,
+    }));
+    return { by: 'day', candles: daily.length ? daily : saved?.candles || [] };
   }
 
   /**
    * Daily candles for these Pyth symbols (only feeds the key may read): { [symbol]: candles }.
-   * Refreshed every few hours; the saved copy is used meanwhile and if Pyth is unreachable.
+   * sessions: { [symbol]: session } from src/lib/candles.js sessionOf().
+   * Refreshed every few minutes; the saved copy is used meanwhile and if Pyth is unreachable.
+   * Candles marked by: 'day' are cut at UTC midnight; market.js turns them into sessions.
    */
-  async function candles(symbols) {
+  async function candles(symbols, sessions = {}) {
     await loadHistoryCache();
     const cat = await loadCatalog();
     await loadAccess();
@@ -230,8 +289,8 @@ export function createPyth({ apiKey, fetchImpl = fetch, store = null }) {
       let changed = false;
       await Promise.all(stale.map(async (s) => {
         try {
-          const c = await fetchCandles(s);
-          history[s] = { at: nowMs(), candles: c.length ? c : history[s]?.candles || [] };
+          const h = await fetchHistory(s, sessions[s], history[s]);
+          history[s] = { at: nowMs(), by: h.by, candles: h.candles };
           changed = true;
         } catch (e) {
           if (history[s]) history[s].at = nowMs() - HISTORY_TTL_MS + 15 * 60_000; // retry in 15 min

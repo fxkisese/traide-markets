@@ -438,6 +438,95 @@ try {
     check('pyth: entitlements not re-checked on every request', marketCalls.pythProbes === probes);
     r = await m('GET', 'market/history');
     check('history: Pyth and EODHD candles', r.status === 200 && r.body.history.BTCUSD?.length === 3 && r.body.history.SCOM?.length === 2);
+    const eurHist = r.body.history.EURUSD || [];
+    check('history: forex candles are trading sessions (no Saturday or Sunday, no tick volume)', eurHist.length > 0 && eurHist.every((c) => ![0, 6].includes(new Date(`${c.date}T12:00:00Z`).getUTCDay()) && c.volume == null), JSON.stringify(eurHist));
+    check('live: signed out refused', (await client()('GET', 'market/live?symbols=BTCUSD')).status === 401);
+    r = await m('GET', 'market/live?symbols=BTCUSD,SCOM');
+    check('live: real-time ticks, only for the symbols asked that have them', r.status === 200 && r.body.quotes.BTCUSD?.price === 45000 && r.body.quotes.BTCUSD.realtime === true && !r.body.quotes.SCOM, JSON.stringify(r.body));
+    {
+      // A rate limit (429) is not a refusal: no feed may be saved as "not entitled" because of one.
+      const { createMarket } = await import('../server/market.js');
+      const limited = (url, opts) => (new URL(url).host === 'pyth-lazer.dourolabs.app' ? Promise.resolve(reply(429, '/v1/latest_price is rate limited')) : marketFetch(url, opts));
+      const rl = createMarket({ db, apiKey: 'e2e-eodhd-key', pythKey: 'e2e-pyth-key', fetchImpl: limited, cachePrefix: `${MARKET_CACHE}rl:` });
+      const out = await rl.quotes();
+      const acc = (await db('select data from market_cache where key = $1', [`${MARKET_CACHE}rl:pyth:access`]))[0]?.data || {};
+      check('pyth: a 429 never marks feeds as not entitled', !Object.values(acc).some((a) => a.ok === false) && /429/.test(out.error || ''), JSON.stringify({ acc, error: out.error }));
+    }
+    {
+      // Every source at once: per instrument the freshest real-time price wins (Pyth first), and the
+      // candles of the source the price comes from are drawn first.
+      //   Coinbase: SOL (Pyth refuses feed 6); ETH is not listed there, so Binance serves it
+      //   Twelve Data (free plan, 8 credits a minute): gold; Finnhub: Apple
+      const { createMarket } = await import('../server/market.js');
+      const { tradedSession, sessionOf, marketOpenAt } = await import('../src/lib/candles.js');
+      const nowS = Math.floor(Date.now() / 1000);
+      const twelveCalls = [];
+      const hour = Math.floor(Date.now() / 3600e3);
+      const goldHours = Array.from({ length: 240 }, (_, i) => ({ datetime: new Date((hour - 240 + i) * 3600e3).toISOString().slice(0, 19).replace('T', ' '), open: String(2600 + i), high: String(2601 + i), low: String(2599 + i), close: String(2600.5 + i) })).reverse();
+      const dayS = (n) => Date.parse(`${day(n)}T00:00:00Z`) / 1000;
+      const chainFetch = async (url, opts) => {
+        const u = new URL(url);
+        if (u.host === 'api.exchange.coinbase.com') {
+          if (u.pathname === '/products/SOL-USD/ticker') return reply(200, { price: '150.25', bid: '150.2', ask: '150.3', time: new Date().toISOString(), volume: '1000' });
+          if (u.pathname === '/products/SOL-USD/candles') return reply(200, [2, 1, 0].map((n) => [dayS(n), 140 + n, 155 + n, 145 + n, 150 - n, 5000 + n]));
+          return reply(404, { message: 'NotFound' });
+        }
+        if (u.host === 'data-api.binance.vision') {
+          const eth = u.searchParams.get('symbol') === 'ETHUSDT';
+          if (eth && u.pathname === '/api/v3/ticker/24hr') return reply(200, { lastPrice: '3000.5', bidPrice: '3000.4', askPrice: '3000.6', closeTime: Date.now() });
+          if (eth && u.pathname === '/api/v3/klines') return reply(200, [1, 0].map((n) => [dayS(n) * 1000, '2950', '3050', '2900', String(2990 + n), '700', dayS(n) * 1000 + 864e5 - 1]));
+          return reply(400, { code: -1121, msg: 'Invalid symbol.' });
+        }
+        if (u.host === 'api.twelvedata.com') {
+          const syms = (u.searchParams.get('symbol') || '').split(',').filter(Boolean);
+          twelveCalls.push({ path: u.pathname, syms, credits: syms.length, minute: Math.floor(Date.now() / 60_000) });
+          if (u.pathname === '/api_usage') return reply(200, { timestamp: '', current_usage: 0, plan_limit: 8, daily_usage: 0, plan_daily_limit: 800, plan_category: 'basic' });
+          const missing = { code: 404, message: 'symbol not found', status: 'error' };
+          if (u.pathname === '/quote') {
+            const one = (s) => (s === 'XAU/USD' ? { symbol: s, close: '2650.5', previous_close: '2600', open: '2640', high: '2660', low: '2630', last_quote_at: nowS - 20, is_market_open: true } : missing);
+            return reply(200, syms.length === 1 ? one(syms[0]) : Object.fromEntries(syms.map((s) => [s, one(s)])));
+          }
+          if (u.pathname === '/time_series') return reply(200, syms[0] === 'XAU/USD' && u.searchParams.get('interval') === '1h' ? { meta: { symbol: 'XAU/USD' }, values: goldHours } : missing);
+        }
+        if (u.host === 'finnhub.io' && u.pathname === '/api/v1/quote') {
+          return reply(200, u.searchParams.get('symbol') === 'AAPL' ? { c: 201.5, d: 1.5, dp: 0.75, h: 202, l: 199, o: 200, pc: 200, t: nowS - 30 } : { c: 0, d: null, dp: null, h: 0, l: 0, o: 0, pc: 0, t: 0 });
+        }
+        return marketFetch(url, opts);
+      };
+      const opts = { db, apiKey: 'e2e-eodhd-key', pythKey: 'e2e-pyth-key', twelveKey: 'e2e-twelve-key', finnhubKey: 'e2e-finnhub-key', fetchImpl: chainFetch, cachePrefix: `${MARKET_CACHE}chain:` };
+      const chain = createMarket(opts);
+      // The chart on screen first: its price and its candles get Twelve Data's credits before anything else.
+      const ticks = await chain.live(['XAUUSD', 'SOLUSD', 'ETHUSD', 'AAPL', 'BTCUSD']);
+      const t = ticks.quotes;
+      check('sources: chart ticks from the best source of each', t.BTCUSD?.source === 'Pyth' && t.SOLUSD?.source === 'Coinbase' && t.SOLUSD.price === 150.25 && t.ETHUSD?.source === 'Binance' && t.AAPL?.source === 'Finnhub' && t.XAUUSD?.source === 'Twelve Data' && t.XAUUSD.price === 2650.5, JSON.stringify(t));
+      check('sources: each says how often it may be asked (Twelve Data free plan: a minute)', t.SOLUSD.tick === 2500 && t.XAUUSD.tick === 60_000 && t.XAUUSD.status === 'live', JSON.stringify(t.XAUUSD));
+      check('sources: the chart is told its candles are ready', ticks.candlesAt?.XAUUSD > 0, JSON.stringify(ticks.candlesAt));
+      const out = await chain.quotes();
+      const q2 = out.quotes;
+      const hist = (await chain.history()).history;
+      const gold = hist.XAUUSD || [];
+      const goldDay = tradedSession(q2.XAUUSD?.asOf, sessionOf({ cls: 'commodities' }));
+      check('sources: gold from Twelve Data, change against the last 17:00 New York session', q2.XAUUSD?.source === 'Twelve Data' && q2.XAUUSD.prevClose === gold.filter((c) => c.date < goldDay).at(-1)?.close && q2.XAUUSD.open == null, JSON.stringify(q2.XAUUSD));
+      check('sources: gold candles built from hourly bars (no weekend, no tick volume)', gold.length >= 5 && gold.every((c) => ![0, 6].includes(new Date(`${c.date}T12:00:00Z`).getUTCDay()) && c.volume == null), JSON.stringify(gold.slice(-3)));
+      check('sources: US stock from Finnhub with the exchange\'s own previous close and open', q2.AAPL?.source === 'Finnhub' && q2.AAPL.prevClose === 200 && q2.AAPL.open === 200 && q2.AAPL.high === 202 && q2.AAPL.status === 'live', JSON.stringify(q2.AAPL));
+      check('sources: crypto from Coinbase, Binance when Coinbase does not list it', q2.SOLUSD?.source === 'Coinbase' && q2.ETHUSD?.source === 'Binance' && q2.BTCUSD?.source === 'Pyth', JSON.stringify([q2.SOLUSD?.source, q2.ETHUSD?.source, q2.BTCUSD?.source]));
+      check('sources: crypto candles with the exchange\'s volume', hist.SOLUSD?.length === 3 && hist.SOLUSD.every((c) => c.volume > 0) && hist.SOLUSD.at(-1).close === 150 && hist.ETHUSD?.length === 2, JSON.stringify(hist.SOLUSD));
+      const fx = sessionOf({ cls: 'forex' });
+      check('sessions: the forex weekend break is a closed market, crypto never closes', marketOpenAt('2026-12-26T12:00:00Z', fx) === false && marketOpenAt('2026-12-25T23:00:00Z', fx) === false
+        && marketOpenAt('2026-12-27T23:00:00Z', fx) === true && marketOpenAt('2026-12-23T12:00:00Z', fx) === true && marketOpenAt('2026-12-26T12:00:00Z', sessionOf({ cls: 'crypto' })) === true);
+      check('sources: quotes say whether the market is open, where that is known', typeof q2.EURUSD?.marketOpen === 'boolean' && q2.SOLUSD.marketOpen === true && q2.AAPL.marketOpen === null, JSON.stringify([q2.EURUSD?.marketOpen, q2.SOLUSD?.marketOpen, q2.AAPL?.marketOpen]));
+      const spentByMinute = {};
+      for (const c of twelveCalls) if (c.path !== '/api_usage') spentByMinute[c.minute] = (spentByMinute[c.minute] || 0) + c.credits;
+      check('twelve data: never more than the plan\'s 8 credits a minute', Object.values(spentByMinute).every((n) => n <= 8) && Object.keys(spentByMinute).length > 0, JSON.stringify(spentByMinute));
+      const saved = (await db('select data from market_cache where key = $1', [`${MARKET_CACHE}chain:twelve:quotes`]))[0]?.data || {};
+      const asked = [...new Set(twelveCalls.flatMap((c) => c.syms))].filter((s) => s !== 'XAU/USD');
+      check('twelve data: symbols it does not have are not asked again for a week', asked.length > 0 && asked.every((s) => saved.bad?.[s] > Date.now() + 6 * 864e5), JSON.stringify({ asked, bad: saved.bad }));
+      check('twelve data: credits counted and saved', saved.usage?.used >= Object.values(spentByMinute).reduce((a, b) => a + b, 0), JSON.stringify(saved.usage));
+      // Another server instance shares the saved prices and credits instead of spending its own.
+      const before = twelveCalls.length;
+      const other = await createMarket(opts).quotes();
+      check('twelve data: a second instance uses the saved gold price', other.quotes.XAUUSD?.source === 'Twelve Data' && !twelveCalls.slice(before).some((c) => c.syms.includes('XAU/USD')), JSON.stringify(twelveCalls.slice(before)));
+    }
     r = await m('GET', 'market/search?q=amd');
     check('search: Pyth catalogue', r.status === 200 && r.body.results.some((x) => x.symbol === 'P:Equity.US.AMD/USD' && x.cls === 'stocks' && x.available === false));
     r = await m('GET', 'market/search?q=safari');

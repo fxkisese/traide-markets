@@ -162,14 +162,18 @@ export function createEodhd({ apiKey, fetchImpl = fetch, store = null, liveSecon
     return running;
   }
 
-  /** Best price we have for a symbol, or null. */
-  function quote(symbol, sparkDays = 48) {
+  /**
+   * Best price we have for a symbol, or null.
+   * candles: the symbol's candles as trading sessions (market.js), in place of the raw UTC days saved here.
+   * dayOf: the session date of a timestamp (default: its UTC date).
+   */
+  function quote(symbol, sparkDays = 48, { candles: sessions = null, dayOf = (iso) => iso.slice(0, 10) } = {}) {
     if (!state) return null;
-    const candles = state.candles[symbol] || [];
+    const candles = sessions || state.candles[symbol] || [];
     const snap = state.snaps[symbol];
     const last = candles.at(-1);
-    if (snap && (!last || snap.asOf.slice(0, 10) >= last.date)) {
-      const day = snap.asOf.slice(0, 10);
+    if (snap && (!last || dayOf(snap.asOf) >= last.date)) {
+      const day = dayOf(snap.asOf);
       const before = candles.filter((c) => c.date < day);
       const prevClose = snap.prevClose ?? before.at(-1)?.close ?? null;
       const change = snap.change ?? (prevClose != null ? snap.price - prevClose : null);
