@@ -9,6 +9,7 @@ import { generateHistory } from '../components/market/priceEngine';
 import { useLivePrice } from '../components/market/useLivePrice';
 import { NSE_STOCKS, GLOBAL_SYMBOLS, STOCK_MAP, GLOBAL_MAP } from '../components/nse/nseData';
 import { rsi, macd, sma, ema, atr, bollinger, detectZones, returns, stdev } from '../lib/indicators';
+import { previousSession, sessionOf } from '../lib/candles';
 import { cn, fmtNum } from '../lib/utils';
 
 const ALL = [...NSE_STOCKS.map((s) => ({ value: s.ticker, label: `${s.ticker} · ${s.name}` })), ...GLOBAL_SYMBOLS.map((g) => ({ value: g.ticker, label: `${g.ticker} · ${g.name}` }))];
@@ -25,7 +26,8 @@ export default function MarketAnalyzer() {
     const vol = stdev(returns(c.slice(-30))) * Math.sqrt(252) * 100;
     const zones = detectZones(h.slice(-90));
     const last = c.at(-1);
-    const pivots = (() => { const y = h.at(-2); const p = (y.high + y.low + y.close) / 3; return { P: p, R1: 2 * p - y.low, S1: 2 * p - y.high, R2: p + (y.high - y.low), S2: p - (y.high - y.low) }; })();
+    // Daily pivots come from the last finished session (not today's partial candle).
+    const pivots = (() => { const y = previousSession(h, sessionOf(STOCK_MAP[sym] ? { cls: 'stocks', market: 'NSE' } : GLOBAL_MAP[sym])) || h.at(-2); const p = (y.high + y.low + y.close) / 3; return { P: p, R1: 2 * p - y.low, S1: 2 * p - y.high, R2: p + (y.high - y.low), S2: p - (y.high - y.low) }; })();
     const sig = [
       ['Price vs SMA 20', last > sma(c, 20).at(-1)], ['Price vs SMA 50', last > sma(c, 50).at(-1)], ['Price vs SMA 200', last > sma(c, 200).at(-1)],
       ['EMA 12 > EMA 26', ema(c, 12).at(-1) > ema(c, 26).at(-1)], ['MACD > signal', m.at(-1).hist > 0], ['RSI > 50', r.at(-1) > 50],

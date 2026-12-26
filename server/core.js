@@ -67,8 +67,8 @@ function parseCookies(header = '') {
 
 export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch, lessonDrafter = null }) {
   const drafter = lessonDrafter || createLessonDrafter({ ai });
-  const market = marketOptions?.market
-    || (marketOptions?.apiKey || marketOptions?.pythKey ? createMarket({ db, ...marketOptions }) : null);
+  // Crypto prices need no key (public exchanges), so the market exists even without any price keys.
+  const market = marketOptions?.market || (marketOptions ? createMarket({ db, ...marketOptions }) : null);
   // Calendar and news need no key of their own (free sources), so they exist even without price keys.
   const news = marketOptions?.news || createNews({
     db, finnhubKey: marketOptions?.finnhubKey || null, fetchImpl: marketOptions?.fetchImpl, cachePrefix: marketOptions?.cachePrefix, feeds: marketOptions?.feeds,
@@ -503,15 +503,17 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         if (seg[1] === 'my-news') return { status: 200, body: await myNews(user) };
         return { status: 200, body: seg[1] === 'calendar' ? await news.calendar() : await news.headlines() };
       }
-      if (seg[0] === 'market' && ['quotes', 'history', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {
+      if (seg[0] === 'market' && ['quotes', 'history', 'live', 'search', 'briefing'].includes(seg[1]) && method === 'GET') {
         // Real prices (server/market.js). Signed-in users only, so nobody else spends the API keys' quota.
         const user = await currentUser(headers);
         if (!user) fail(401, 'Not signed in.');
-        if (!market) fail(503, 'Market data is not set up. Add PYTH_API_KEY and/or EODHD_API_KEY to the server environment.');
+        if (!market) fail(503, 'Market data is not set up on this server.');
         // Extra symbols (a watchlist) on top of the built-in instruments; unknown ones are ignored.
         const symbols = String(query.symbols || '').split(',').map((s) => s.trim()).filter((s) => s && s.length <= 90).slice(0, 50);
         if (seg[1] === 'quotes') return { status: 200, body: await market.quotes(symbols) };
         if (seg[1] === 'history') return { status: 200, body: await market.history(symbols) };
+        // Ticks for the chart on screen: only real-time prices, only the few symbols asked for.
+        if (seg[1] === 'live') return { status: 200, body: await market.live(symbols.slice(0, 5)) };
         if (seg[1] === 'search') return { status: 200, body: await market.search(String(query.q || '')) };
         return { status: 200, body: await briefing(user, { tz: String(query.tz || '').slice(0, 64) || null }) };
       }

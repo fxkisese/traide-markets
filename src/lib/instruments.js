@@ -7,11 +7,15 @@
  *   market : where it trades (shown as a hint)
  *   dp     : decimals to show
  *   ref    : rough reference price, only used by the demo-mode simulator
- *   pyth   : Pyth Pro symbol (real-time, if the key is entitled to it)
- *   eodhd  : EODHD code (delayed or end-of-day, within the plan's daily request budget)
- *   ticker : shown in the scrolling ticker
+ *   pyth     : Pyth Pro symbol (real-time, if the key is entitled to it)
+ *   eodhd    : EODHD code (delayed or end-of-day, within the plan's daily request budget)
+ *   twelve   : Twelve Data symbol (prices and candles within the plan's credits; needs TWELVEDATA_API_KEY)
+ *   finnhub  : Finnhub symbol (real-time US stock prices; needs FINNHUB_API_KEY)
+ *   coinbase : Coinbase Exchange product, binance: Binance pair (crypto, public, no key)
+ *   tv       : TradingView symbol, for the TradingView chart shown when the app's own prices are delayed
+ *   ticker   : shown in the scrolling ticker
  *
- * Provider codes are not secrets. API keys stay on the server.
+ * server/market.js uses the freshest of these per instrument. Provider codes are not secrets; API keys stay on the server.
  */
 
 export const ASSET_CLASSES = [
@@ -24,40 +28,40 @@ export const ASSET_CLASSES = [
 
 export const INSTRUMENTS = [
   // Indices
-  { symbol: 'US500', label: 'S&P 500', name: 'S&P 500 Index', cls: 'indices', market: 'US', dp: 1, ref: 5940, pyth: 'Equity.Index.US500/USD', eodhd: 'GSPC.INDX', ticker: true },
-  { symbol: 'NAS100', label: 'NASDAQ 100', name: 'Nasdaq 100 Index', cls: 'indices', market: 'US', dp: 1, ref: 20750, pyth: 'Equity.Index.US100/USD', eodhd: 'NDX.INDX', ticker: true },
-  { symbol: 'US30', label: 'DOW', name: 'Dow Jones Industrial Average', cls: 'indices', market: 'US', dp: 1, ref: 44000, pyth: 'Equity.Index.US30/USD', eodhd: 'DJI.INDX', ticker: true },
-  { symbol: 'UK100', label: 'FTSE 100', name: 'FTSE 100 Index', cls: 'indices', market: 'UK', dp: 1, ref: 8300, eodhd: 'FTSE.INDX', ticker: true },
-  { symbol: 'DE40', label: 'DAX', name: 'DAX 40 Index', cls: 'indices', market: 'Germany', dp: 1, ref: 20000, eodhd: 'GDAXI.INDX', ticker: true },
-  { symbol: 'JP225', label: 'NIKKEI 225', name: 'Nikkei 225 Index', cls: 'indices', market: 'Japan', dp: 1, ref: 39000, pyth: 'Equity.Index.JP225/JPY', eodhd: 'N225.INDX', ticker: true },
-  { symbol: 'VIX', label: 'VIX', name: 'CBOE Volatility Index', cls: 'indices', market: 'US', dp: 2, ref: 15.8, eodhd: 'VIX.INDX' },
+  { symbol: 'US500', label: 'S&P 500', name: 'S&P 500 Index', cls: 'indices', market: 'US', dp: 1, ref: 5940, pyth: 'Equity.Index.US500/USD', eodhd: 'GSPC.INDX', tv: 'OANDA:SPX500USD', ticker: true },
+  { symbol: 'NAS100', label: 'NASDAQ 100', name: 'Nasdaq 100 Index', cls: 'indices', market: 'US', dp: 1, ref: 20750, pyth: 'Equity.Index.US100/USD', eodhd: 'NDX.INDX', tv: 'OANDA:NAS100USD', ticker: true },
+  { symbol: 'US30', label: 'DOW', name: 'Dow Jones Industrial Average', cls: 'indices', market: 'US', dp: 1, ref: 44000, pyth: 'Equity.Index.US30/USD', eodhd: 'DJI.INDX', tv: 'OANDA:US30USD', ticker: true },
+  { symbol: 'UK100', label: 'FTSE 100', name: 'FTSE 100 Index', cls: 'indices', market: 'UK', dp: 1, ref: 8300, eodhd: 'FTSE.INDX', twelve: 'FTSE', tv: 'OANDA:UK100GBP', ticker: true },
+  { symbol: 'DE40', label: 'DAX', name: 'DAX 40 Index', cls: 'indices', market: 'Germany', dp: 1, ref: 20000, eodhd: 'GDAXI.INDX', twelve: 'GDAXI', tv: 'OANDA:DE30EUR', ticker: true },
+  { symbol: 'JP225', label: 'NIKKEI 225', name: 'Nikkei 225 Index', cls: 'indices', market: 'Japan', dp: 1, ref: 39000, pyth: 'Equity.Index.JP225/JPY', eodhd: 'N225.INDX', twelve: 'N225', tv: 'OANDA:JP225USD', ticker: true },
+  { symbol: 'VIX', label: 'VIX', name: 'CBOE Volatility Index', cls: 'indices', market: 'US', dp: 2, ref: 15.8, eodhd: 'VIX.INDX', tv: 'TVC:VIX' },
   // Stocks
-  { symbol: 'AAPL', label: 'AAPL', name: 'Apple', cls: 'stocks', market: 'US', dp: 2, ref: 245, pyth: 'Equity.US.AAPL/USD', eodhd: 'AAPL.US', ticker: true },
-  { symbol: 'TSLA', label: 'TSLA', name: 'Tesla', cls: 'stocks', market: 'US', dp: 2, ref: 420, pyth: 'Equity.US.TSLA/USD', eodhd: 'TSLA.US', ticker: true },
-  { symbol: 'NVDA', label: 'NVDA', name: 'NVIDIA', cls: 'stocks', market: 'US', dp: 2, ref: 135, pyth: 'Equity.US.NVDA/USD', eodhd: 'NVDA.US', ticker: true },
-  { symbol: 'MSFT', label: 'MSFT', name: 'Microsoft', cls: 'stocks', market: 'US', dp: 2, ref: 440, pyth: 'Equity.US.MSFT/USD', eodhd: 'MSFT.US' },
-  { symbol: 'AMZN', label: 'AMZN', name: 'Amazon', cls: 'stocks', market: 'US', dp: 2, ref: 225, pyth: 'Equity.US.AMZN/USD', eodhd: 'AMZN.US' },
-  { symbol: 'META', label: 'META', name: 'Meta Platforms', cls: 'stocks', market: 'US', dp: 2, ref: 600, pyth: 'Equity.US.META/USD', eodhd: 'META.US' },
-  { symbol: 'GOOGL', label: 'GOOGL', name: 'Alphabet', cls: 'stocks', market: 'US', dp: 2, ref: 190, pyth: 'Equity.US.GOOGL/USD', eodhd: 'GOOGL.US' },
+  { symbol: 'AAPL', label: 'AAPL', name: 'Apple', cls: 'stocks', market: 'US', dp: 2, ref: 245, pyth: 'Equity.US.AAPL/USD', eodhd: 'AAPL.US', finnhub: 'AAPL', twelve: 'AAPL', tv: 'NASDAQ:AAPL', ticker: true },
+  { symbol: 'TSLA', label: 'TSLA', name: 'Tesla', cls: 'stocks', market: 'US', dp: 2, ref: 420, pyth: 'Equity.US.TSLA/USD', eodhd: 'TSLA.US', finnhub: 'TSLA', twelve: 'TSLA', tv: 'NASDAQ:TSLA', ticker: true },
+  { symbol: 'NVDA', label: 'NVDA', name: 'NVIDIA', cls: 'stocks', market: 'US', dp: 2, ref: 135, pyth: 'Equity.US.NVDA/USD', eodhd: 'NVDA.US', finnhub: 'NVDA', twelve: 'NVDA', tv: 'NASDAQ:NVDA', ticker: true },
+  { symbol: 'MSFT', label: 'MSFT', name: 'Microsoft', cls: 'stocks', market: 'US', dp: 2, ref: 440, pyth: 'Equity.US.MSFT/USD', eodhd: 'MSFT.US', finnhub: 'MSFT', twelve: 'MSFT', tv: 'NASDAQ:MSFT' },
+  { symbol: 'AMZN', label: 'AMZN', name: 'Amazon', cls: 'stocks', market: 'US', dp: 2, ref: 225, pyth: 'Equity.US.AMZN/USD', eodhd: 'AMZN.US', finnhub: 'AMZN', twelve: 'AMZN', tv: 'NASDAQ:AMZN' },
+  { symbol: 'META', label: 'META', name: 'Meta Platforms', cls: 'stocks', market: 'US', dp: 2, ref: 600, pyth: 'Equity.US.META/USD', eodhd: 'META.US', finnhub: 'META', twelve: 'META', tv: 'NASDAQ:META' },
+  { symbol: 'GOOGL', label: 'GOOGL', name: 'Alphabet', cls: 'stocks', market: 'US', dp: 2, ref: 190, pyth: 'Equity.US.GOOGL/USD', eodhd: 'GOOGL.US', finnhub: 'GOOGL', twelve: 'GOOGL', tv: 'NASDAQ:GOOGL' },
   // Forex
-  { symbol: 'EURUSD', label: 'EUR/USD', name: 'Euro / US Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 1.0865, pyth: 'FX.EUR/USD', eodhd: 'EURUSD.FOREX', ticker: true },
-  { symbol: 'GBPUSD', label: 'GBP/USD', name: 'British Pound / US Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 1.2712, pyth: 'FX.GBP/USD', eodhd: 'GBPUSD.FOREX', ticker: true },
-  { symbol: 'USDJPY', label: 'USD/JPY', name: 'US Dollar / Japanese Yen', cls: 'forex', market: 'FX', dp: 3, ref: 151.4, pyth: 'FX.USD/JPY', eodhd: 'USDJPY.FOREX', ticker: true },
-  { symbol: 'USDKES', label: 'USD/KES', name: 'US Dollar / Kenyan Shilling', cls: 'forex', market: 'FX', dp: 2, ref: 129.2, pyth: 'FX.USD/KES', eodhd: 'USDKES.FOREX', ticker: true },
-  { symbol: 'AUDUSD', label: 'AUD/USD', name: 'Australian Dollar / US Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 0.64, pyth: 'FX.AUD/USD', eodhd: 'AUDUSD.FOREX', ticker: true },
-  { symbol: 'USDCAD', label: 'USD/CAD', name: 'US Dollar / Canadian Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 1.42, pyth: 'FX.USD/CAD', eodhd: 'USDCAD.FOREX' },
-  { symbol: 'USDCHF', label: 'USD/CHF', name: 'US Dollar / Swiss Franc', cls: 'forex', market: 'FX', dp: 5, ref: 0.89, pyth: 'FX.USD/CHF', eodhd: 'USDCHF.FOREX' },
+  { symbol: 'EURUSD', label: 'EUR/USD', name: 'Euro / US Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 1.0865, pyth: 'FX.EUR/USD', eodhd: 'EURUSD.FOREX', twelve: 'EUR/USD', tv: 'OANDA:EURUSD', ticker: true },
+  { symbol: 'GBPUSD', label: 'GBP/USD', name: 'British Pound / US Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 1.2712, pyth: 'FX.GBP/USD', eodhd: 'GBPUSD.FOREX', twelve: 'GBP/USD', tv: 'OANDA:GBPUSD', ticker: true },
+  { symbol: 'USDJPY', label: 'USD/JPY', name: 'US Dollar / Japanese Yen', cls: 'forex', market: 'FX', dp: 3, ref: 151.4, pyth: 'FX.USD/JPY', eodhd: 'USDJPY.FOREX', twelve: 'USD/JPY', tv: 'OANDA:USDJPY', ticker: true },
+  { symbol: 'USDKES', label: 'USD/KES', name: 'US Dollar / Kenyan Shilling', cls: 'forex', market: 'FX', dp: 2, ref: 129.2, pyth: 'FX.USD/KES', eodhd: 'USDKES.FOREX', twelve: 'USD/KES', tv: 'FX_IDC:USDKES', ticker: true },
+  { symbol: 'AUDUSD', label: 'AUD/USD', name: 'Australian Dollar / US Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 0.64, pyth: 'FX.AUD/USD', eodhd: 'AUDUSD.FOREX', twelve: 'AUD/USD', tv: 'OANDA:AUDUSD', ticker: true },
+  { symbol: 'USDCAD', label: 'USD/CAD', name: 'US Dollar / Canadian Dollar', cls: 'forex', market: 'FX', dp: 5, ref: 1.42, pyth: 'FX.USD/CAD', eodhd: 'USDCAD.FOREX', twelve: 'USD/CAD', tv: 'OANDA:USDCAD' },
+  { symbol: 'USDCHF', label: 'USD/CHF', name: 'US Dollar / Swiss Franc', cls: 'forex', market: 'FX', dp: 5, ref: 0.89, pyth: 'FX.USD/CHF', eodhd: 'USDCHF.FOREX', twelve: 'USD/CHF', tv: 'OANDA:USDCHF' },
   // Commodities
-  { symbol: 'XAUUSD', label: 'GOLD', name: 'Gold Spot', cls: 'commodities', market: 'Metals', dp: 2, ref: 2650, pyth: 'Metal.XAU/USD', eodhd: 'XAUUSD.FOREX', ticker: true },
-  { symbol: 'XAGUSD', label: 'SILVER', name: 'Silver Spot', cls: 'commodities', market: 'Metals', dp: 3, ref: 30, pyth: 'Metal.XAG/USD', eodhd: 'XAGUSD.FOREX', ticker: true },
-  { symbol: 'WTI', label: 'WTI', name: 'WTI Crude Oil', cls: 'commodities', market: 'Energy', dp: 2, ref: 70, pyth: 'Commodities.Index.WTI1M/USD', eodhd: 'XTIUSD.FOREX', ticker: true },
-  { symbol: 'BRENT', label: 'BRENT', name: 'Brent Crude Oil', cls: 'commodities', market: 'Energy', dp: 2, ref: 74.2, pyth: 'Commodities.Index.BRENT/USD', eodhd: 'XBRUSD.FOREX', ticker: true },
-  { symbol: 'NATGAS', label: 'NAT GAS', name: 'Natural Gas', cls: 'commodities', market: 'Energy', dp: 3, ref: 3.2, pyth: 'Commodities.Index.NATGAS/USD', eodhd: 'XNGUSD.FOREX', ticker: true },
+  { symbol: 'XAUUSD', label: 'GOLD', name: 'Gold Spot', cls: 'commodities', market: 'Metals', dp: 2, ref: 2650, pyth: 'Metal.XAU/USD', eodhd: 'XAUUSD.FOREX', twelve: 'XAU/USD', tv: 'OANDA:XAUUSD', ticker: true },
+  { symbol: 'XAGUSD', label: 'SILVER', name: 'Silver Spot', cls: 'commodities', market: 'Metals', dp: 3, ref: 30, pyth: 'Metal.XAG/USD', eodhd: 'XAGUSD.FOREX', twelve: 'XAG/USD', tv: 'OANDA:XAGUSD', ticker: true },
+  { symbol: 'WTI', label: 'WTI', name: 'WTI Crude Oil', cls: 'commodities', market: 'Energy', dp: 2, ref: 70, pyth: 'Commodities.Index.WTI1M/USD', eodhd: 'XTIUSD.FOREX', twelve: 'WTI/USD', tv: 'OANDA:WTICOUSD', ticker: true },
+  { symbol: 'BRENT', label: 'BRENT', name: 'Brent Crude Oil', cls: 'commodities', market: 'Energy', dp: 2, ref: 74.2, pyth: 'Commodities.Index.BRENT/USD', eodhd: 'XBRUSD.FOREX', twelve: 'XBR/USD', tv: 'OANDA:BCOUSD', ticker: true },
+  { symbol: 'NATGAS', label: 'NAT GAS', name: 'Natural Gas', cls: 'commodities', market: 'Energy', dp: 3, ref: 3.2, pyth: 'Commodities.Index.NATGAS/USD', eodhd: 'XNGUSD.FOREX', tv: 'OANDA:NATGASUSD', ticker: true },
   // Crypto
-  { symbol: 'BTCUSD', label: 'BTC', name: 'Bitcoin', cls: 'crypto', market: 'Crypto', dp: 0, ref: 91000, pyth: 'Crypto.BTC/USD', eodhd: 'BTC-USD.CC', ticker: true },
-  { symbol: 'ETHUSD', label: 'ETH', name: 'Ethereum', cls: 'crypto', market: 'Crypto', dp: 1, ref: 3150, pyth: 'Crypto.ETH/USD', eodhd: 'ETH-USD.CC', ticker: true },
-  { symbol: 'SOLUSD', label: 'SOL', name: 'Solana', cls: 'crypto', market: 'Crypto', dp: 2, ref: 190, pyth: 'Crypto.SOL/USD', eodhd: 'SOL-USD.CC' },
-  { symbol: 'XRPUSD', label: 'XRP', name: 'XRP', cls: 'crypto', market: 'Crypto', dp: 4, ref: 2.3, pyth: 'Crypto.XRP/USD', eodhd: 'XRP-USD.CC' },
+  { symbol: 'BTCUSD', label: 'BTC', name: 'Bitcoin', cls: 'crypto', market: 'Crypto', dp: 0, ref: 91000, pyth: 'Crypto.BTC/USD', eodhd: 'BTC-USD.CC', coinbase: 'BTC-USD', binance: 'BTCUSDT', tv: 'COINBASE:BTCUSD', ticker: true },
+  { symbol: 'ETHUSD', label: 'ETH', name: 'Ethereum', cls: 'crypto', market: 'Crypto', dp: 1, ref: 3150, pyth: 'Crypto.ETH/USD', eodhd: 'ETH-USD.CC', coinbase: 'ETH-USD', binance: 'ETHUSDT', tv: 'COINBASE:ETHUSD', ticker: true },
+  { symbol: 'SOLUSD', label: 'SOL', name: 'Solana', cls: 'crypto', market: 'Crypto', dp: 2, ref: 190, pyth: 'Crypto.SOL/USD', eodhd: 'SOL-USD.CC', coinbase: 'SOL-USD', binance: 'SOLUSDT', tv: 'COINBASE:SOLUSD' },
+  { symbol: 'XRPUSD', label: 'XRP', name: 'XRP', cls: 'crypto', market: 'Crypto', dp: 4, ref: 2.3, pyth: 'Crypto.XRP/USD', eodhd: 'XRP-USD.CC', coinbase: 'XRP-USD', binance: 'XRPUSDT', tv: 'COINBASE:XRPUSD' },
 ];
 
 // Nairobi Securities Exchange: app ticker -> EODHD code (from EODHD's XNAI symbol list, checked 2026-12-14).
