@@ -8,6 +8,8 @@ test('parses spoken prices and lot sizes', () => {
   assert.equal(parseSpokenNumber('one zero'), 10);
   assert.equal(parseSpokenNumber('four thousand five hundred nine'), 4509);
   assert.equal(parseSpokenNumber('$4,509.25'), 4509.25);
+  assert.equal(parseSpokenNumber('is 45 29 .878'), 4529.878);
+  assert.equal(parseSpokenNumber('45 29 point 878'), 4529.878);
 });
 
 test('returns null for unclear number speech', () => {

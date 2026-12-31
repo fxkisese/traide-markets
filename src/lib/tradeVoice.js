@@ -25,6 +25,7 @@ function parseNumberWords(words) {
 }
 
 function parseSpokenInteger(text) {
+  if (/^[+-]?\d+(?:\s+\d+)*$/.test(text.trim())) return Number(text.replace(/\s+/g, ''));
   const words = text.split(/\s+/).filter(Boolean);
   if (words.some((word) => word === 'oh' || word === 'zero')) {
     const chunks = [];
@@ -53,9 +54,13 @@ export function parseSpokenNumber(value) {
     .replace(/[,$]/g, '')
     .replace(/\b(?:entry|stop loss|take profit|exit|price|size|lots?|dollars?)\b/g, ' ')
     .replace(/\s+/g, ' ')
+    .replace(/^(?:(?:it\s+)?is|equals)\s+/, '')
     .trim();
-  if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(normalized)) {
-    const number = Number(normalized);
+  if (/^[+-]?\.\d+$/.test(normalized)) return Number(normalized);
+  const numeric = normalized.match(/^([+-]?\d+(?:\s+\d+)*)(?:\s*\.\s*(\d+))?$/);
+  if (numeric) {
+    const whole = numeric[1].replace(/\s+/g, '');
+    const number = Number(numeric[2] ? `${whole}.${numeric[2]}` : whole);
     return Number.isFinite(number) ? number : null;
   }
 
@@ -66,10 +71,15 @@ export function parseSpokenNumber(value) {
   if (parts.length === 1) return whole;
 
   const decimalWords = parts[1].trim().split(/\s+/).filter(Boolean);
-  if (!decimalWords.length || decimalWords.some((word) => !Object.hasOwn(SMALL_NUMBERS, word) && !Object.hasOwn(TENS, word))) return null;
-  const decimal = decimalWords.every((word) => Object.hasOwn(SMALL_NUMBERS, word))
-    ? decimalWords.map((word) => SMALL_NUMBERS[word]).join('')
-    : String(parseNumberWords(decimalWords));
+  if (!decimalWords.length) return null;
+  const decimal = /^\d+$/.test(parts[1].trim())
+    ? parts[1].trim()
+    : decimalWords.every((word) => Object.hasOwn(SMALL_NUMBERS, word))
+      ? decimalWords.map((word) => SMALL_NUMBERS[word]).join('')
+      : decimalWords.every((word) => Object.hasOwn(TENS, word) || NUMBER_WORDS.has(word))
+        ? String(parseNumberWords(decimalWords))
+        : null;
+  if (decimal == null) return null;
   return Number(`${whole}.${decimal}`);
 }
 
