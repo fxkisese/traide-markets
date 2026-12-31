@@ -88,6 +88,9 @@ export const base44 = {
   },
   integrations: {
     Core: {
+      async ParseTrade({ transcript, symbols, accounts, today } = {}) {
+        return request('POST', 'ai/trade-parse', { body: { transcript, symbols, accounts, today } });
+      },
       async InvokeLLM({ prompt, response_json_schema, task, context } = {}) {
         if (task === 'lesson_draft') {
           // Claude on the server writes the draft. Without a model configured there, the browser

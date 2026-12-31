@@ -206,6 +206,9 @@ export const base44 = {
   },
   integrations: {
     Core: {
+      async ParseTrade() {
+        throw new Error('AI trade parsing requires a server connection. You can still log the trade manually.');
+      },
       /** Local inference engine standing in for Base44's Core.InvokeLLM. */
       async InvokeLLM({ prompt, response_json_schema, task, context } = {}) {
         await new Promise((r) => setTimeout(r, 450 + Math.random() * 650));

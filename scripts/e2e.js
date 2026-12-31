@@ -144,6 +144,7 @@ const E2E_RSS = () => `<?xml version="1.0"?><rss><channel>
 </channel></rss>`;
 
 const dist = path.join(ROOT, 'dist');
+let tradeParseRequest;
 const server = createAppServer({
   handle: createApi({
     db, adminEmails: [ADMIN], secureCookies: false, googleClientId: GOOGLE_CLIENT, fetchImpl: googleFetch,
@@ -155,6 +156,13 @@ const server = createAppServer({
     lessonDrafter: {
       available: () => true,
       draft: async ({ notes, track }) => ({ lesson: { title: 'E2E draft', track, status: 'draft', sections: [{ h: 'Notes', blocks: [{ type: 'text', text: notes }] }], quiz: [], sources: [] }, warnings: [], model: 'stub' }),
+    },
+    tradeParser: {
+      available: () => true,
+      parse: async (input) => {
+        tradeParseRequest = input;
+        return { fields: { symbol: input.symbols[0] ?? null }, confidence: { symbol: 'high' } };
+      },
     },
   }),
   distDir: existsSync(path.join(dist, 'index.html')) ? dist : null,
@@ -205,6 +213,13 @@ try {
   check('short password refused', (await client()('POST', 'auth/signup', { email: mail('x'), password: 'short' })).status === 400);
   r = await a('GET', 'auth/me');
   check('auth.me after sign-up', r.status === 200 && r.body.email === mail('alice'));
+  const tradeParseBody = { transcript: 'Buy gold at 4500', symbols: ['XAUUSD'], accounts: ['demo'], today: '2026-12-31' };
+  check('trade parsing: signed out refused', (await client()('POST', 'ai/trade-parse', tradeParseBody)).status === 401);
+  r = await a('POST', 'ai/trade-parse', tradeParseBody);
+  check('trade parsing: signed-in request forwards options and transcript',
+    r.status === 200 && r.body.fields.symbol === 'XAUUSD'
+      && tradeParseRequest?.transcript === tradeParseBody.transcript
+      && tradeParseRequest?.accounts[0] === 'demo');
   r = await a('PATCH', 'auth/me', { full_name: 'Alice Wanjiku', max_risk_per_trade: 1.5, role: 'admin' });
   check('updateMe saves profile + settings', r.status === 200 && r.body.full_name === 'Alice Wanjiku' && r.body.max_risk_per_trade === 1.5);
   check('updateMe cannot change role', r.body.role === 'user');

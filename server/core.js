@@ -17,6 +17,7 @@ import { createNews } from './news.js';
 import { createInstrumentNews } from './instrumentNews.js';
 import { verifyGoogleIdToken } from './google.js';
 import { createLessonDrafter } from './lessonDraft.js';
+import { createTradeParser } from './tradeParser.js';
 
 const scrypt = promisify(scryptCb);
 const COOKIE = 'traide_session';
@@ -65,8 +66,9 @@ function parseCookies(header = '') {
   return Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter(([k, v]) => k && v).map(([k, v]) => [k, decodeURIComponent(v)]));
 }
 
-export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch, lessonDrafter = null }) {
+export function createApi({ db, adminEmails = [], secureCookies = true, market: marketOptions, ai = {}, googleClientId = null, fetchImpl = fetch, lessonDrafter = null, tradeParser = null }) {
   const drafter = lessonDrafter || createLessonDrafter({ ai });
+  const parser = tradeParser || createTradeParser({ ai });
   // Crypto prices need no key (public exchanges), so the market exists even without any price keys.
   const market = marketOptions?.market || (marketOptions ? createMarket({ db, ...marketOptions }) : null);
   // Calendar and news need no key of their own (free sources), so they exist even without price keys.
@@ -533,6 +535,22 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
         if (!drafter.available()) fail(503, 'AI drafting is not set up on the server.', 'ai_unavailable');
         try {
           return { status: 200, body: await drafter.draft({ notes: body?.notes, track: String(body?.track || '').slice(0, 64), trackTitle: String(body?.trackTitle || '').slice(0, 200) }) };
+        } catch (e) {
+          if (e?.status) fail(e.status, e.message, e.status === 503 ? 'ai_unavailable' : undefined);
+          throw e;
+        }
+      }
+      if (seg[0] === 'ai' && seg[1] === 'trade-parse' && method === 'POST') {
+        const user = await currentUser(headers);
+        if (!user) fail(401, 'Not signed in.');
+        if (!parser.available()) fail(503, 'AI trade parsing is not set up on this server.', 'ai_unavailable');
+        try {
+          return { status: 200, body: await parser.parse({
+            transcript: body?.transcript,
+            symbols: body?.symbols,
+            accounts: body?.accounts,
+            today: body?.today,
+          }) };
         } catch (e) {
           if (e?.status) fail(e.status, e.message, e.status === 503 ? 'ai_unavailable' : undefined);
           throw e;

@@ -12,9 +12,11 @@ export function TradeLogProvider({ children }) {
   // null: closed. { initial, preset, onSaved }: open, editing `initial` (or a new trade, starting from `preset`, when it is null).
   const [session, setSession] = useState(null);
   const { data: accounts = [] } = useEntityList('Account');
+  const { data: recentTrades = [] } = useEntityList('Trade', { sort: '-entry_date', limit: 1 });
   const { create, update } = useEntityMutations('Trade', { successMsg: { create: 'Trade logged', update: 'Trade updated' } });
 
-  const openLog = useCallback(({ initial = null, preset = null, onSaved } = {}) => setSession({ initial, preset, onSaved }), []);
+  const openLog = useCallback(({ initial = null, preset = null, onSaved } = {}) =>
+    setSession({ initial, preset, onSaved, recentTrade: recentTrades[0] ?? null }), [recentTrades]);
   const close = useCallback(() => setSession(null), []);
 
   const save = (data) => {
@@ -27,7 +29,8 @@ export function TradeLogProvider({ children }) {
   return (
     <TradeLogContext.Provider value={value}>
       {children}
-      <TradeForm open={!!session} onClose={close} initial={session?.initial ?? null} preset={session?.preset ?? null} accounts={accounts}
+      <TradeForm open={!!session} onClose={close} initial={session?.initial ?? null} preset={session?.preset ?? null}
+        recentTrade={session?.recentTrade ?? null} accounts={accounts}
         onSubmit={save} saving={create.isPending || update.isPending} />
     </TradeLogContext.Provider>
   );
