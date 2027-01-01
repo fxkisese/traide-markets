@@ -24,6 +24,7 @@ const blank = (recentTrade = null, accounts = []) => ({
   entry_price: '', exit_price: '', quantity: 1, stop_loss: '', take_profit: '', pnl: '', setup_type: recentTrade?.setup_type || 'Demand Zone Bounce',
   timeframe: recentTrade?.timeframe || 'H1', session: sessionForNow(), reason_for_entry: '', entry_date: toLocalInput(new Date()), exit_date: '',
   notes: '', mistakes: '', emotions: 'calm', tags: [], chart_image_url: '', trade_quality: 'B', checklist_completed: false,
+  risk_pct: 0.5, leverage: 100, account_currency: 'USD', tv_profit_ticks: '', tv_stop_ticks: '',
 });
 
 /** initial: a trade to edit. preset: starting values for a new trade, e.g. { symbol: 'XAUUSD' }. */
@@ -194,6 +195,8 @@ export default function TradeForm({ open, onClose, onSubmit, initial, preset, re
       ...f,
       entry_price: n(f.entry_price), exit_price: n(f.exit_price), quantity: n(f.quantity), stop_loss: n(f.stop_loss), take_profit: n(f.take_profit),
       pnl: f.status === 'closed' ? n(f.pnl) : null, rr_ratio: rr == null ? null : Number(rr.toFixed(2)),
+      risk_pct: n(f.risk_pct), leverage: n(f.leverage), account_currency: f.account_currency || 'USD',
+      tv_profit_ticks: n(f.tv_profit_ticks), tv_stop_ticks: n(f.tv_stop_ticks),
       entry_date: f.entry_date ? new Date(f.entry_date).toISOString() : null, exit_date: f.exit_date ? new Date(f.exit_date).toISOString() : null,
       tags: typeof f.tags === 'string' ? f.tags.split(',').map((x) => x.trim()).filter(Boolean) : f.tags,
     };
@@ -282,6 +285,14 @@ export default function TradeForm({ open, onClose, onSubmit, initial, preset, re
           <Field label="Planned R:R">
             <div className={cn('input num flex items-center font-semibold', rr == null ? 'text-slate-600' : rr >= 2 ? 'text-emerald-400' : rr >= 1 ? 'text-amber-400' : 'text-rose-400')}>{rr == null ? '—' : `${rr.toFixed(2)}R`}</div>
           </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <Field label="Risk %"><Input type="number" min="0" step="0.001" value={f.risk_pct} onChange={set('risk_pct')} /></Field>
+          <Field label="Leverage"><Input type="number" min="0" step="0.01" value={f.leverage} onChange={set('leverage')} /></Field>
+          <Field label="Account currency"><Input value={f.account_currency} onChange={set('account_currency')} maxLength={3} /></Field>
+          <Field label="Profit ticks"><Input type="number" step="any" value={f.tv_profit_ticks} onChange={set('tv_profit_ticks')} /></Field>
+          <Field label="Stop ticks"><Input type="number" step="any" value={f.tv_stop_ticks} onChange={set('tv_stop_ticks')} /></Field>
         </div>
 
         {f.status === 'closed' && (

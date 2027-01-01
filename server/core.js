@@ -11,6 +11,7 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import TABLES from './tables.js';
+import { calculateTradeDerivedFields } from './tradeCalculations.js';
 import { createMarket, TF_SECONDS } from './market.js';
 import { createBriefing } from './briefing.js';
 import { createNews } from './news.js';
@@ -306,6 +307,31 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     return { set, extra };
   }
 
+  async function prepareTradeWrite(ent, data, existing = null) {
+    if (ent.name !== 'Trade') return data;
+    const merged = existing ? { ...existing, ...data } : data;
+    let accountSize = finiteAccountSize(merged.account_size);
+    if (accountSize == null && merged.account_id) {
+      const [account] = await db(`select size from account where id = $1`, [merged.account_id]);
+      accountSize = finiteAccountSize(account?.size);
+    }
+    const derived = calculateTradeDerivedFields(merged, accountSize);
+    return {
+      ...data,
+      account_size: derived.account_size,
+      risk_amount: derived.risk_amount,
+      reward_risk: derived.reward_risk,
+      rr_ratio: derived.rr_ratio,
+      lot_size: finiteAccountSize(data.quantity ?? merged.quantity),
+    };
+  }
+
+  function finiteAccountSize(value) {
+    if (value === '' || value == null) return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
   function whereFor(cols, query, params) {
     const parts = [];
     const p = (v) => { params.push(v); return `$${params.length}`; };
@@ -367,7 +393,8 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     if ((ent.access === 'admin' || ADMIN_WRITE_ONLY.has(ent.name)) && !admin) fail(403, `${ent.name}: admin access required`);
     const cols = await columns(ent.table);
     const out = [];
-    for (const data of items) {
+    for (const input of items) {
+      const data = await prepareTradeWrite(ent, input);
       if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, 'Each record must be an object.');
       const { set, extra } = split(cols, data);
       // Who did this: forced for normal users, filled in when missing for admins.
@@ -405,7 +432,8 @@ export function createApi({ db, adminEmails = [], secureCookies = true, market: 
     const cols = await columns(ent.table);
     const { row, full } = await writable(ent, user, id);
     if (!full && !Object.keys(patch).every((k) => COUNTER.test(k))) fail(403, `${ent.name}: not permitted`);
-    const { set, extra } = split(cols, patch);
+    const prepared = await prepareTradeWrite(ent, patch, toRow(cols)(row));
+    const { set, extra } = split(cols, prepared);
     if (user.role !== 'admin') {
       delete set.user_email;
       if (IDENTITY_FIELD[ent.name]) delete set[IDENTITY_FIELD[ent.name]];

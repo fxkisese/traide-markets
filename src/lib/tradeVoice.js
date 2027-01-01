@@ -118,7 +118,7 @@ function finiteNumber(value) {
 export function validateTradeFields(fields, livePrice = null) {
   const errors = {};
   const warnings = {};
-  const numericFields = ['entry_price', 'stop_loss', 'take_profit', 'quantity', 'exit_price', 'pnl'];
+  const numericFields = ['entry_price', 'stop_loss', 'take_profit', 'quantity', 'exit_price', 'pnl', 'risk_pct', 'leverage', 'tv_profit_ticks', 'tv_stop_ticks'];
   for (const field of numericFields) {
     const value = fields[field];
     if (value !== '' && value != null && finiteNumber(value) == null) errors[field] = 'Enter a valid number.';
@@ -128,9 +128,13 @@ export function validateTradeFields(fields, livePrice = null) {
   const stop = finiteNumber(fields.stop_loss);
   const target = finiteNumber(fields.take_profit);
   const quantity = finiteNumber(fields.quantity);
+  const riskPct = finiteNumber(fields.risk_pct);
+  const leverage = finiteNumber(fields.leverage);
   if (entry == null && !errors.entry_price) errors.entry_price = 'Entry price is required.';
   if (quantity == null && !errors.quantity) errors.quantity = 'Size must be greater than 0.';
   else if (quantity != null && quantity <= 0) errors.quantity = 'Size must be greater than 0.';
+  if (riskPct != null && (riskPct <= 0 || riskPct > 100)) errors.risk_pct = 'Risk must be greater than 0 and no more than 100%.';
+  if (leverage != null && leverage <= 0) errors.leverage = 'Leverage must be greater than 0.';
 
   if (entry != null && stop != null && fields.direction === 'Long' && stop >= entry) {
     errors.stop_loss = 'Stop loss must be below entry for a Long trade.';
