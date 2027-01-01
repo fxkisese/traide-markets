@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Mic, MicOff, NotebookPen } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, NotebookPen } from 'lucide-react';
 import { Dialog, Button, Field, Input, Select, Textarea, Switch, Segmented } from '../ui';
 import ScreenshotUpload from './ScreenshotUpload';
 import { AccountForm } from './AccountManager';
@@ -13,10 +13,16 @@ import {
 } from '../../lib/tradeOptions';
 import { calculateRiskReward, createSpeechCapture, parseSpokenNumber, sessionForNow, toVoiceDateInput, validateTradeFields } from '../../lib/tradeVoice';
 import { cn, fmtNum, toLocalInput } from '../../lib/utils';
+import './tradeForm.css';
 
 const quoteOf = (symbol) => priceStore.getQuote(symbol)?.price ?? '';
 const GLOBAL_TARGET = '__trade__';
 const NUMBER_FIELDS = new Set(['entry_price', 'stop_loss', 'take_profit', 'quantity', 'exit_price', 'pnl']);
+const finiteLivePrice = (value) => {
+  if (value === '' || value == null) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
 
 const blank = (recentTrade = null, accounts = []) => ({
   account_id: accounts.find((account) => account.id === recentTrade?.account_id)?.id ?? accounts[0]?.id ?? '',
@@ -66,18 +72,13 @@ export default function TradeForm({ open, onClose, onSubmit, initial, preset, re
     } else {
       const b = blank(recentTrade, accounts);
       if (preset?.symbol && GLOBAL_MAP[preset.symbol]) { b.symbol = preset.symbol; b.asset_type = GLOBAL_MAP[preset.symbol].asset ?? b.asset_type; }
-      b.entry_price = quoteOf(b.symbol);
-      setAutoEntry(b.entry_price);
       setF(b);
     }
   }, [open, initial]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => captureRef.current?.stopListening(), []);
 
   const changeSymbol = (s) => {
-    const price = quoteOf(s);
-    const keepTyped = f.entry_price !== '' && f.entry_price != null && String(f.entry_price) !== String(autoEntry);
-    if (!keepTyped) setAutoEntry(price);
-    setF((x) => ({ ...x, symbol: s, asset_type: GLOBAL_MAP[s]?.asset ?? x.asset_type, entry_price: keepTyped ? x.entry_price : price }));
+    setF((x) => ({ ...x, symbol: s, asset_type: GLOBAL_MAP[s]?.asset ?? x.asset_type }));
   };
   const fillLivePrice = () => {
     if (live?.price == null) return;
@@ -207,18 +208,36 @@ export default function TradeForm({ open, onClose, onSubmit, initial, preset, re
   const fieldMessage = (name) => showValidation && (validation.errors[name] || validation.warnings[name])
     ? <span className={validation.errors[name] ? 'text-rose-300' : 'text-amber-300'}>{validation.errors[name] || validation.warnings[name]}</span>
     : null;
-  const mic = (name) => (
-    <button type="button" onClick={() => listen(name)} aria-label={`${voiceTarget === name ? 'Stop' : 'Dictate'} ${name.replaceAll('_', ' ')}`}
-      title={voiceTarget === name ? 'Stop dictation' : 'Dictate into this field'}
-      disabled={parsingVoice}
-      className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition', voiceTarget === name ? 'border-rose-500/40 bg-rose-500/10 text-rose-300' : 'border-slate-700 bg-surface text-slate-400 hover:text-slate-100')}>
-      {voiceTarget === name ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-    </button>
-  );
+  const liveMatchesSymbol = live?.ticker === f.symbol || live?.symbol === f.symbol;
+  const livePrice = liveMatchesSymbol ? finiteLivePrice(live?.price) : null;
+  const entryPrice = finiteLivePrice(f.entry_price);
+  const liveGap = livePrice != null && entryPrice != null && livePrice > 0
+    ? Math.abs(entryPrice - livePrice) / livePrice * 100
+    : null;
+  const requiredMissing = !f.account_id
+    ? 'Account'
+    : entryPrice == null
+      ? 'Entry'
+      : finiteLivePrice(f.stop_loss) == null
+        ? 'Stop loss'
+        : finiteLivePrice(f.quantity) == null || finiteLivePrice(f.quantity) <= 0
+          ? 'Size'
+          : Object.keys(validation.errors).length
+            ? 'Highlighted field'
+            : null;
+  const rrClass = rr == null ? '' : rr >= 2 ? 'rr-good' : rr >= 1 ? 'rr-mid' : 'rr-low';
+  const setupTitle = String(f.setup_type || '');
   return (
-    <Dialog open={open} onClose={onClose} size="lg" icon={NotebookPen} title={initial ? 'Edit trade' : 'Log a trade'} subtitle="Global markets journal · forex, indices, crypto, commodities"
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button data-tour="trade-form-save" variant="primary" onClick={submit}
-        disabled={!!voiceReview || !!voiceTarget || parsingVoice} loading={saving}>{initial ? 'Save changes' : 'Log trade'}</Button></>}>
+    <Dialog open={open} onClose={onClose} size="lg" icon={NotebookPen} title={initial ? 'Edit trade' : 'Log a trade'} subtitle="Global markets journal"
+      className="trade-dialog" headerClassName="trade-dialog-header" bodyClassName="trade-dialog-body" footerClassName="trade-dialog-footer"
+      footer={<>
+        <span className="trade-required">{requiredMissing ? `Missing: ${requiredMissing}` : 'Ready to log'}</span>
+        <div className="trade-dialog-footer-actions">
+          <Button className="trade-cancel" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button className="trade-submit" data-tour="trade-form-save" variant="primary" onClick={submit}
+            disabled={!!requiredMissing || !!voiceReview || parsingVoice} loading={saving}>{initial ? 'Save changes' : 'Log trade'}</Button>
+        </div>
+      </>}>
       {addingAccount && (
         <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
           <p className="mb-3 text-sm font-semibold text-slate-100">{accounts.length ? 'New trading account' : 'Add your first trading account'}</p>
@@ -226,115 +245,116 @@ export default function TradeForm({ open, onClose, onSubmit, initial, preset, re
             onCancel={accounts.length ? () => setAddingAccount(false) : undefined} />
         </div>
       )}
-      {formError && <p role="alert" className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{formError}</p>}
-      <div className="mb-5 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary" icon={voiceTarget === GLOBAL_TARGET ? MicOff : Mic}
-            loading={parsingVoice} disabled={parsingVoice} onClick={() => listen(GLOBAL_TARGET)}>
-            {parsingVoice ? 'Parsing trade…' : voiceTarget === GLOBAL_TARGET ? 'Stop dictating' : 'Dictate trade'}
-          </Button>
-          <span className="text-xs text-slate-500">Speak a trade, review every value, then fill the form.</span>
-        </div>
-        {(voiceTarget || parsingVoice || voiceTranscript) && (
-          <p className="mt-2 rounded-lg bg-slate-900/80 px-3 py-2 text-sm text-slate-300" aria-live="polite">
-            {parsingVoice ? 'Parsing transcript… ' : voiceTarget ? 'Listening… ' : 'Transcript: '}
-            {voiceTranscript || (parsingVoice ? 'Waiting for the parser…' : '')}
-          </p>
-        )}
-        {voiceError && <p role="alert" className="mt-2 text-xs text-rose-300">{voiceError}</p>}
-      </div>
+      {formError && <p role="alert" className="trade-inline-error">{formError}</p>}
       {voiceReview && <TradeVoiceReview fields={voiceReview.fields} confidence={voiceReview.confidence} accounts={accounts}
         livePrice={reviewLive?.price} onChange={editReviewField} onConfirm={confirmReview}
         onRerecord={() => { setVoiceReview(null); listen(GLOBAL_TARGET); }}
         onCancel={() => { setVoiceReview(null); setVoiceTranscript(''); setVoiceError(''); }} />}
-      <form onSubmit={submit} className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Field label="Symbol" className="col-span-2 sm:col-span-1">
-            <Select data-tour="trade-form-symbol" value={f.symbol} onChange={(e) => changeSymbol(e.target.value)}
-              options={GLOBAL_SYMBOLS.filter((g) => g.ticker !== 'VIX').map((g) => ({ value: g.ticker, label: g.ticker }))} />
-          </Field>
-          <Field label="Direction" className="col-span-2 sm:col-span-1">
-            <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-slate-950/60 p-1">
-              {['Long', 'Short'].map((d) => (
-                <button type="button" key={d} onClick={() => setF((x) => ({ ...x, direction: d }))}
-                  className={cn('flex items-center justify-center gap-1 rounded-md py-1.5 text-xs font-semibold transition', f.direction === d ? (d === 'Long' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300') : 'text-slate-500')}>
-                  {d === 'Long' ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}{d}
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field label="Account">
-            <Select value={f.account_id} onChange={(e) => { if (e.target.value === '__new') setAddingAccount(true); else { setFormError(''); setF((x) => ({ ...x, account_id: e.target.value })); } }}
-              options={[...(f.account_id ? [] : [{ value: '', label: accounts.length ? 'Choose account…' : 'No accounts yet' }]), ...accounts.map((a) => ({ value: a.id, label: a.name })), { value: '__new', label: '+ New account…' }]} />
-          </Field>
-          <Field label="Status"><Select value={f.status} onChange={set('status')} options={TRADE_STATUSES} /></Field>
-        </div>
+      <form onSubmit={submit} className="trade-form" noValidate
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.type !== 'datetime-local') {
+            event.preventDefault();
+            submit(event);
+          }
+        }}>
+        <section className="trade-section">
+          <div className="trade-section-heading">Instrument</div>
+          <div className="trade-grid">
+            <Field label="Symbol" className="trade-field">
+              <Select className="trade-select" title={f.symbol} data-tour="trade-form-symbol" value={f.symbol} onChange={(e) => changeSymbol(e.target.value)}
+                options={GLOBAL_SYMBOLS.filter((g) => g.ticker !== 'VIX').map((g) => ({ value: g.ticker, label: g.ticker }))} />
+            </Field>
+            <Field label="Direction" className="trade-field">
+              <div className="trade-direction" role="radiogroup" aria-label="Direction">
+                {['Long', 'Short'].map((d) => (
+                  <button type="button" role="radio" aria-checked={f.direction === d} data-direction={d.toLowerCase()} key={d}
+                    onClick={() => setF((x) => ({ ...x, direction: d }))}>
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label="Account" className="trade-field">
+              <Select className="trade-select" title={accounts.find((a) => a.id === f.account_id)?.name || ''}
+                value={f.account_id} onChange={(e) => { if (e.target.value === '__new') setAddingAccount(true); else { setFormError(''); setF((x) => ({ ...x, account_id: e.target.value })); } }}
+                options={[...(f.account_id ? [] : [{ value: '', label: accounts.length ? 'Choose account…' : 'No accounts yet' }]), ...accounts.map((a) => ({ value: a.id, label: a.name })), { value: '__new', label: '+ New account…' }]} />
+            </Field>
+            <Field label="Status" className="trade-field"><Select className="trade-select" value={f.status} onChange={set('status')} options={TRADE_STATUSES} /></Field>
+          </div>
+        </section>
 
-        <div data-tour="trade-form-levels" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <Field label="Entry" hint={live?.price != null && (
-            <button type="button" onClick={fillLivePrice} className="num hover:text-emerald-300" title="Fill in the current price">
-              Live {fmtNum(live.price, GLOBAL_MAP[f.symbol]?.dp ?? 2)} · use
-            </button>
-          )}>
-            <div className="flex gap-2"><Input type="number" step="any" value={f.entry_price} onChange={set('entry_price')} className={invalidClass('entry_price')} required />{mic('entry_price')}</div>
-            {fieldMessage('entry_price')}
-          </Field>
-          <Field label="Stop loss" hint={fieldMessage('stop_loss')}><div className="flex gap-2"><Input type="number" step="any" value={f.stop_loss} onChange={set('stop_loss')} className={invalidClass('stop_loss')} />{mic('stop_loss')}</div></Field>
-          <Field label="Take profit" hint={fieldMessage('take_profit')}><div className="flex gap-2"><Input type="number" step="any" value={f.take_profit} onChange={set('take_profit')} className={invalidClass('take_profit')} />{mic('take_profit')}</div></Field>
-          <Field label="Size (lots)" hint={fieldMessage('quantity')}><div className="flex gap-2"><Input type="number" min="0" step="any" value={f.quantity} onChange={set('quantity')} className={invalidClass('quantity')} />{mic('quantity')}</div></Field>
-          <Field label="Planned R:R">
-            <div className={cn('input num flex items-center font-semibold', rr == null ? 'text-slate-600' : rr >= 2 ? 'text-emerald-400' : rr >= 1 ? 'text-amber-400' : 'text-rose-400')}>{rr == null ? '—' : `${rr.toFixed(2)}R`}</div>
-          </Field>
-        </div>
+        <section className="trade-section">
+          <div className="trade-section-heading">Prices</div>
+          <div data-tour="trade-form-levels" className="trade-grid trade-grid-prices">
+            <Field label="Entry" className="trade-field" hint={livePrice != null ? (
+              <span className="trade-price-hint"><span>Live {fmtNum(livePrice, GLOBAL_MAP[f.symbol]?.dp ?? 2)}</span><button type="button" onClick={fillLivePrice}>use</button></span>
+            ) : null}>
+              <Input type="text" inputMode="decimal" value={f.entry_price} onChange={set('entry_price')} className={`${invalidClass('entry_price')} trade-numeric`} required />
+              {fieldMessage('entry_price')}
+            </Field>
+            <Field label="Stop loss" className="trade-field" hint={fieldMessage('stop_loss')}>
+              <Input type="text" inputMode="decimal" value={f.stop_loss} onChange={set('stop_loss')} className={`${invalidClass('stop_loss')} trade-numeric`} />
+            </Field>
+            <Field label="Target" className="trade-field" hint={fieldMessage('take_profit')}>
+              <Input type="text" inputMode="decimal" value={f.take_profit} onChange={set('take_profit')} className={`${invalidClass('take_profit')} trade-numeric`} />
+            </Field>
+            <Field label="Planned R:R" className="trade-field">
+              <div className={`trade-rr ${rrClass}`}>{rr == null ? '—' : `${rr.toFixed(2)}R`}</div>
+            </Field>
+            {liveGap != null && liveGap > 0.5 && (
+              <p role="status" className="trade-price-warning">Entry is {liveGap.toFixed(2)}% away from live price. Check the price.</p>
+            )}
+          </div>
+        </section>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <Field label="Risk %"><Input type="number" min="0" step="0.001" value={f.risk_pct} onChange={set('risk_pct')} /></Field>
-          <Field label="Leverage"><Input type="number" min="0" step="0.01" value={f.leverage} onChange={set('leverage')} /></Field>
-          <Field label="Account currency"><Input value={f.account_currency} onChange={set('account_currency')} maxLength={3} /></Field>
-          <Field label="Profit ticks"><Input type="number" step="any" value={f.tv_profit_ticks} onChange={set('tv_profit_ticks')} /></Field>
-          <Field label="Stop ticks"><Input type="number" step="any" value={f.tv_stop_ticks} onChange={set('tv_stop_ticks')} /></Field>
-        </div>
+        <section className="trade-section">
+          <div className="trade-section-heading">Sizing</div>
+          <div className="trade-grid trade-grid-sizing">
+            <Field label="Size (lots)" className="trade-field" hint={fieldMessage('quantity')}><Input type="text" inputMode="decimal" value={f.quantity} onChange={set('quantity')} className={`${invalidClass('quantity')} trade-numeric`} /></Field>
+            <Field label="Risk %" className="trade-field"><Input type="text" inputMode="decimal" value={f.risk_pct} onChange={set('risk_pct')} className="trade-numeric" /></Field>
+            <Field label="Leverage" className="trade-field"><Input type="text" inputMode="decimal" value={f.leverage} onChange={set('leverage')} className="trade-numeric" /></Field>
+            <Field label="Account currency" className="trade-field"><Input type="text" value={f.account_currency} onChange={set('account_currency')} maxLength={3} /></Field>
+            <Field label="Profit ticks" className="trade-field"><Input type="text" inputMode="decimal" value={f.tv_profit_ticks} onChange={set('tv_profit_ticks')} className="trade-numeric" /></Field>
+            <Field label="Stop ticks" className="trade-field"><Input type="text" inputMode="decimal" value={f.tv_stop_ticks} onChange={set('tv_stop_ticks')} className="trade-numeric" /></Field>
+          </div>
+        </section>
+
+        <section className="trade-section">
+          <div className="trade-section-heading">Context</div>
+          <div className="trade-grid trade-grid-context">
+            <Field label="Setup" className="trade-field"><Select className="trade-select" title={setupTitle} value={f.setup_type} onChange={set('setup_type')} options={TRADE_SETUPS} /></Field>
+            <Field label="Session" className="trade-field"><Select className="trade-select" title={f.session} value={f.session} onChange={set('session')} options={TRADE_SESSIONS} /></Field>
+            <Field label="Timeframe" className="trade-field"><Select className="trade-select" value={f.timeframe} onChange={set('timeframe')} options={TRADE_TIMEFRAMES} /></Field>
+            <Field label="Type" className="trade-field"><Select className="trade-select" title={f.trade_type} value={f.trade_type} onChange={set('trade_type')} options={TRADE_TYPES} /></Field>
+            <Field label="Entry time" className="trade-field"><Input type="datetime-local" value={f.entry_date} onChange={set('entry_date')} /></Field>
+            <Field label="Emotion at entry" className="trade-field"><Select className="trade-select" title={f.emotions} value={f.emotions} onChange={set('emotions')} options={TRADE_EMOTIONS} /></Field>
+          </div>
+        </section>
 
         {f.status === 'closed' && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Field label="Exit price"><div className="flex gap-2"><Input type="number" step="any" value={f.exit_price ?? ''} onChange={set('exit_price')} className={invalidClass('exit_price')} />{mic('exit_price')}</div></Field>
-            <Field label="Realised P&L ($)" hint="Enter the broker-reported P&L; contract values vary by instrument.">
-              <div className="flex gap-2"><Input type="number" step="any" value={f.pnl ?? ''} onChange={set('pnl')} className={invalidClass('pnl')} />{mic('pnl')}</div>
-            </Field>
-            <Field label="Exit time"><Input type="datetime-local" value={f.exit_date} onChange={set('exit_date')} /></Field>
-          </div>
+          <section className="trade-section">
+            <div className="trade-section-heading">Close</div>
+            <div className="trade-grid">
+              <Field label="Exit price" className="trade-field"><Input type="text" inputMode="decimal" value={f.exit_price ?? ''} onChange={set('exit_price')} className={`${invalidClass('exit_price')} trade-numeric`} /></Field>
+              <Field label="Realised P&L ($)" className="trade-field"><Input type="text" inputMode="decimal" value={f.pnl ?? ''} onChange={set('pnl')} className={`${invalidClass('pnl')} trade-numeric`} /></Field>
+              <Field label="Exit time" className="trade-field"><Input type="datetime-local" value={f.exit_date} onChange={set('exit_date')} /></Field>
+            </div>
+          </section>
         )}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Field label="Setup"><Select value={f.setup_type} onChange={set('setup_type')} options={TRADE_SETUPS} /></Field>
-          <Field label="Session"><Select value={f.session} onChange={set('session')} options={TRADE_SESSIONS} /></Field>
-          <Field label="Timeframe"><Select value={f.timeframe} onChange={set('timeframe')} options={TRADE_TIMEFRAMES} /></Field>
-          <Field label="Type"><Select value={f.trade_type} onChange={set('trade_type')} options={TRADE_TYPES} /></Field>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Entry time"><Input type="datetime-local" value={f.entry_date} onChange={set('entry_date')} /></Field>
-          <Field label="Emotion at entry">
-            <Select data-tour="trade-form-emotion" value={f.emotions} onChange={set('emotions')} options={TRADE_EMOTIONS} />
-          </Field>
-        </div>
-
-        <Field label="Reason for entry" hint="What did you see? Why here, why now?"><div className="flex items-start gap-2"><Textarea data-tour="trade-form-reason" value={f.reason_for_entry} onChange={set('reason_for_entry')} placeholder="HTF demand on H4, LTF break of structure, entry on retest…" />{mic('reason_for_entry')}</div></Field>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Mistakes"><div className="flex gap-2"><Input value={f.mistakes} onChange={set('mistakes')} placeholder="Moved stop, early entry…" />{mic('mistakes')}</div></Field>
-          <Field label="Tags (comma separated)"><div className="flex gap-2"><Input value={Array.isArray(f.tags) ? f.tags.join(', ') : f.tags} onChange={set('tags')} placeholder="london, sweep" />{mic('tags')}</div></Field>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-          <Field label="Trade quality">
-            <Segmented options={['A+', 'A', 'B', 'C', 'D']} value={f.trade_quality} onChange={(v) => setF((x) => ({ ...x, trade_quality: v }))} />
-          </Field>
-          <Switch checked={f.checklist_completed} onChange={(v) => setF((x) => ({ ...x, checklist_completed: v }))} label="Pre-trade checklist completed" />
-        </div>
-
-        <Field label="Chart screenshot"><ScreenshotUpload value={f.chart_image_url} onChange={(v) => setF((x) => ({ ...x, chart_image_url: v }))} /></Field>
-        <Field label="Notes"><div className="flex items-start gap-2"><Textarea value={f.notes} onChange={set('notes')} />{mic('notes')}</div></Field>
+        <section className="trade-section">
+          <div className="trade-grid trade-grid-extra">
+            <Field label="Reason for entry" className="trade-field"><Textarea data-tour="trade-form-reason" value={f.reason_for_entry} onChange={set('reason_for_entry')} placeholder="What did you see? Why here, why now?" /></Field>
+            <Field label="Notes" className="trade-field"><Textarea value={f.notes} onChange={set('notes')} /></Field>
+            <Field label="Mistakes" className="trade-field"><Input value={f.mistakes} onChange={set('mistakes')} placeholder="Moved stop, early entry…" /></Field>
+            <Field label="Tags" className="trade-field"><Input value={Array.isArray(f.tags) ? f.tags.join(', ') : f.tags} onChange={set('tags')} placeholder="london, sweep" /></Field>
+          </div>
+          <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Field label="Trade quality" className="trade-field"><Segmented options={['A+', 'A', 'B', 'C', 'D']} value={f.trade_quality} onChange={(v) => setF((x) => ({ ...x, trade_quality: v }))} /></Field>
+            <Switch checked={f.checklist_completed} onChange={(v) => setF((x) => ({ ...x, checklist_completed: v }))} label="Pre-trade checklist completed" />
+          </div>
+          <Field label="Chart screenshot" className="trade-field"><ScreenshotUpload value={f.chart_image_url} onChange={(v) => setF((x) => ({ ...x, chart_image_url: v }))} /></Field>
+        </section>
       </form>
     </Dialog>
   );

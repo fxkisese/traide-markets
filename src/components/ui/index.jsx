@@ -124,7 +124,7 @@ export function Tabs({ tabs, value, onChange, className, size = 'md', ...rest })
 }
 
 /* --------------------------------- Dialog --------------------------------- */
-export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, footer, size = 'md' }) {
+export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, footer, size = 'md', className, bodyClassName, headerClassName, footerClassName }) {
   useEffect(() => {
     if (!open) return;
     const h = (e) => e.key === 'Escape' && onClose();
@@ -148,9 +148,9 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div className="absolute inset-0 animate-fadeUp bg-black/40" onClick={onClose} />
-      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn('sheet card relative flex max-h-[92vh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none bg-surface shadow-pop outline-none sm:animate-fadeUp sm:rounded-xl', w)}>
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn('sheet card relative flex max-h-[92vh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-b-none bg-surface shadow-pop outline-none sm:animate-fadeUp sm:rounded-xl', w, className)}>
         <div className="sheet-grabber" aria-hidden="true" />
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800/80 px-4 py-3.5 sm:px-5 sm:py-4">
+        <div className={cn('flex items-start justify-between gap-4 border-b border-slate-800/80 px-4 py-3.5 sm:px-5 sm:py-4', headerClassName)}>
           <div className="flex items-center gap-3">
             {Icon && <Icon className="h-5 w-5 text-slate-400" />}
             <div>
@@ -160,8 +160,8 @@ export function Dialog({ open, onClose, title, subtitle, icon: Icon, children, f
           </div>
           <button onClick={onClose} className="-m-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-800 hover:text-slate-200 sm:m-0 sm:h-auto sm:w-auto sm:rounded-lg sm:p-1.5" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">{children}</div>
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 bg-slate-900 px-4 py-3 sm:px-5">{footer}</div>}
+        <div className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5', bodyClassName)}>{children}</div>
+        {footer && <div className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-800 bg-slate-900 px-4 py-3 sm:px-5', footerClassName)}>{footer}</div>}
       </div>
     </div>,
     document.body,
